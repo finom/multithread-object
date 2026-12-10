@@ -43,8 +43,6 @@ import { attachShared, createShared } from 'shared-object';
 - `updateAsync(change)` does the same without blocking the thread. `change` may be async.
 - `version` grows by one with every change. `byteLength` is the size of the stored JSON.
 
-No update gets lost. In the tests 9 threads add to one counter 2,000 times each, and it ends at exactly 18,000.
-
 ## In a browser
 
 A page gets shared memory only when the server sends two headers:
@@ -112,7 +110,7 @@ shared.update((data) => {
 4. Make the sequence number odd, write the new JSON, make the number even again.
 5. Free the lock and wake one sleeping thread with `Atomics.notify`.
 
-Only one thread at a time is between steps 1 and 5, so no update gets lost.
+Only one thread at a time is between steps 1 and 5, so two threads adding 1 always add 2.
 
 ### A read
 
