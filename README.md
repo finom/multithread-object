@@ -1,10 +1,10 @@
-# shared-object
+# multithread-object
 
-[![CI](https://github.com/finom/shared-object/actions/workflows/ci.yml/badge.svg)](https://github.com/finom/shared-object/actions/workflows/ci.yml) [![npm version](https://img.shields.io/npm/v/shared-object.svg?color=brightgreen)](https://www.npmjs.com/package/shared-object) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/finom/shared-object/badge)](https://scorecard.dev/viewer/?uri=github.com/finom/shared-object)
+[![CI](https://github.com/finom/multithread-object/actions/workflows/ci.yml/badge.svg)](https://github.com/finom/multithread-object/actions/workflows/ci.yml) [![npm version](https://img.shields.io/npm/v/multithread-object.svg?color=brightgreen)](https://www.npmjs.com/package/multithread-object) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/finom/multithread-object/badge)](https://scorecard.dev/viewer/?uri=github.com/finom/multithread-object)
 
 One JSON object that every thread reads and changes.
 
-![With postMessage every thread has its own copy of the object. With shared-object every thread reads and changes the same one.](images/one-object.svg)
+![With postMessage every thread has its own copy of the object. With multithread-object every thread reads and changes the same one.](images/one-object.svg)
 
 ```ts
 // main thread
@@ -24,7 +24,7 @@ shared.get(); // { count: 1 }
 Works in Node and in browsers and has no dependencies.
 
 ```bash
-npm install shared-object
+npm install multithread-object
 ```
 
 ## API
@@ -50,15 +50,9 @@ In workers use `update()`. On the page's main thread use `updateAsync()`: a brow
 
 ## Speed
 
-One change in one thread, read in another, against `postMessage` there and back. Node 24, Apple M4 Pro.
+![Time for one change to reach another thread, by JSON size. Below 10 KB this library is faster than one postMessage, above it slower.](images/speed.svg)
 
-| JSON size | shared-object | `postMessage` |
-| --------- | ------------- | ------------- |
-| 150 bytes | 0.003 ms      | 0.012 ms      |
-| 1 KB      | 0.012 ms      | 0.035 ms      |
-| 10 KB     | 0.094 ms      | 0.19 ms       |
-| 100 KB    | 0.89 ms       | 1.7 ms        |
-| 1 MB      | 9.0 ms        | 16 ms         |
+Every change rewrites the whole JSON, so small objects win and big ones lose. Reading a value that did not change costs 0.00001 ms at any size.
 
 ## How it works
 

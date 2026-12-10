@@ -67,7 +67,7 @@ jobs:
           tag="v$version"
           file="$tag.intoto.jsonl"
           node scripts/changelog-section.mjs CHANGELOG.md "$version" >notes.md
-          printf '\n[Full changelog](https://github.com/%s/blob/%s/CHANGELOG.md) · [npm](https://www.npmjs.com/package/shared-object/v/%s)\n' \
+          printf '\n[Full changelog](https://github.com/%s/blob/%s/CHANGELOG.md) · [npm](https://www.npmjs.com/package/multithread-object/v/%s)\n' \
             "$GITHUB_REPOSITORY" "$tag" "$version" >>notes.md
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
             # Dry run: the run summary shows the release text, and nothing is created.
@@ -75,7 +75,7 @@ jobs:
               echo "## Release $tag (dry run)"
               cat notes.md
               echo
-              if curl -fsSL "https://registry.npmjs.org/-/npm/v1/attestations/shared-object@$version" |
+              if curl -fsSL "https://registry.npmjs.org/-/npm/v1/attestations/multithread-object@$version" |
                 jq -e '.attestations[] | select(.predicateType | startswith("https://slsa.dev/provenance/"))' >/dev/null; then
                 echo "npm provenance for $version: found"
               else
@@ -88,7 +88,7 @@ jobs:
           if gh release view "$tag" --json assets --jq '.assets[].name' 2>/dev/null | grep -qxF "$file"; then exit 0; fi
           # npm serves the attestations a few minutes after the publish.
           curl -fsSL --retry 40 --retry-delay 15 --retry-all-errors \
-            "https://registry.npmjs.org/-/npm/v1/attestations/shared-object@$version" |
+            "https://registry.npmjs.org/-/npm/v1/attestations/multithread-object@$version" |
             jq -ce '.attestations[] | select(.predicateType | startswith("https://slsa.dev/provenance/")) | .bundle.dsseEnvelope' \
             >"$file"
           if gh release view "$tag" >/dev/null 2>&1; then

@@ -61,7 +61,7 @@ const decoder = new TextDecoder();
 
 const encode = (value: unknown): Uint8Array => {
   const text = JSON.stringify(value);
-  if (text === undefined) throw new TypeError('shared-object: the value cannot be written as JSON');
+  if (text === undefined) throw new TypeError('multithread-object: the value cannot be written as JSON');
   return encoder.encode(text);
 };
 
@@ -138,7 +138,7 @@ const attach = <T>(buffer: SharedArrayBuffer): Shared<T> => {
       const limit = buffer.growable ? buffer.maxByteLength : buffer.byteLength;
       if (needed > limit) {
         throw new RangeError(
-          `shared-object: the value needs ${needed} bytes and the limit is ${limit}; create it with a larger maxBytes`
+          `multithread-object: the value needs ${needed} bytes and the limit is ${limit}; create it with a larger maxBytes`
         );
       }
       buffer.grow(Math.min(limit, wholeCells(Math.max(needed, buffer.byteLength * 2))));
@@ -159,7 +159,7 @@ const attach = <T>(buffer: SharedArrayBuffer): Shared<T> => {
   const lock = (): void => {
     if (held.has(buffer)) {
       throw new Error(
-        'shared-object: this thread is in the middle of a change of this object; set() or update() now would wait forever'
+        'multithread-object: this thread is in the middle of a change of this object; set() or update() now would wait forever'
       );
     }
     let state = Atomics.compareExchange(header, LOCK, FREE, TAKEN);
@@ -170,7 +170,7 @@ const attach = <T>(buffer: SharedArrayBuffer): Shared<T> => {
           Atomics.wait(header, LOCK, CONTENDED, asyncWaiters > 0 ? 1 : Infinity);
         } catch {
           throw new Error(
-            'shared-object: another thread holds the lock and this thread may not block; use updateAsync() here'
+            'multithread-object: another thread holds the lock and this thread may not block; use updateAsync() here'
           );
         }
         state = Atomics.exchange(header, LOCK, CONTENDED);
@@ -263,17 +263,17 @@ const attach = <T>(buffer: SharedArrayBuffer): Shared<T> => {
 export const createShared = <T>(initial: T, { maxBytes = DEFAULT_MAX_BYTES }: SharedOptions = {}): Shared<T> => {
   if (typeof SharedArrayBuffer === 'undefined') {
     throw new Error(
-      'shared-object: SharedArrayBuffer is not available here; a web page needs cross-origin isolation for it'
+      'multithread-object: SharedArrayBuffer is not available here; a web page needs cross-origin isolation for it'
     );
   }
   if (!Number.isInteger(maxBytes) || maxBytes < HEADER_BYTES + 4) {
-    throw new RangeError('shared-object: maxBytes must be a whole number of bytes, 20 or more');
+    throw new RangeError('multithread-object: maxBytes must be a whole number of bytes, 20 or more');
   }
   const encoded = encode(initial);
   const limit = Math.floor(maxBytes / 4) * 4;
   const needed = HEADER_BYTES + encoded.length;
   if (needed > limit) {
-    throw new RangeError(`shared-object: the value needs ${needed} bytes and maxBytes is ${maxBytes}`);
+    throw new RangeError(`multithread-object: the value needs ${needed} bytes and maxBytes is ${maxBytes}`);
   }
   const size = Math.min(limit, wholeCells(Math.max(needed, MIN_BYTES)));
   let buffer = new SharedArrayBuffer(size, { maxByteLength: limit });
@@ -290,7 +290,7 @@ export const createShared = <T>(initial: T, { maxBytes = DEFAULT_MAX_BYTES }: Sh
 /** Opens the value behind a buffer that `createShared` made, usually in another thread. */
 export const attachShared = <T>(buffer: SharedArrayBuffer): Shared<T> => {
   if (!isShared(buffer) || buffer.byteLength < HEADER_BYTES || new Int32Array(buffer, 0, 4)[MARK] !== MARK_VALUE) {
-    throw new TypeError('shared-object: attachShared() takes the buffer of a value made by createShared()');
+    throw new TypeError('multithread-object: attachShared() takes the buffer of a value made by createShared()');
   }
   return attach<T>(buffer);
 };

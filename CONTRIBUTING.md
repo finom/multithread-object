@@ -13,6 +13,6 @@
 
 ## Reporting
 
-Bugs and proposals go to [GitHub issues](https://github.com/finom/shared-object/issues).
+Bugs and proposals go to [GitHub issues](https://github.com/finom/multithread-object/issues).
 
 Security reports follow [SECURITY.md](./SECURITY.md).

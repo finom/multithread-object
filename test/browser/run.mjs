@@ -44,7 +44,7 @@ const server = createServer((request, response) => {
   if (request.url === '/') {
     response.setHeader('Content-Type', 'text/html');
     response.end(
-      '<!doctype html><title>shared-object</title><script type="module" src="/test/browser/main.js"></script>'
+      '<!doctype html><title>multithread-object</title><script type="module" src="/test/browser/main.js"></script>'
     );
     return;
   }
@@ -59,7 +59,7 @@ const server = createServer((request, response) => {
 });
 
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-const profile = mkdtempSync(join(tmpdir(), 'shared-object-'));
+const profile = mkdtempSync(join(tmpdir(), 'multithread-object-'));
 const chrome = spawn(
   browser,
   [

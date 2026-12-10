@@ -33,17 +33,17 @@ const time = (work, seconds = 0.4) => {
   return samples.sort((a, b) => a - b)[Math.floor(samples.length / 2)];
 };
 
-const roundTrips = async (value, rounds) => {
-  const worker = new Worker(new URL('./echo.mjs', import.meta.url));
-  let data = value;
+// One send of the object to a worker. The worker answers with one number, which costs next to nothing.
+const sends = async (value, rounds) => {
+  const worker = new Worker(new URL('./ack.mjs', import.meta.url));
   const once = () =>
     new Promise((resolve) => {
       worker.once('message', resolve);
-      worker.postMessage(data);
+      worker.postMessage(value);
     });
-  for (let i = 0; i < 20; i += 1) data = await once();
+  for (let i = 0; i < 50; i += 1) await once();
   const started = performance.now();
-  for (let i = 0; i < rounds; i += 1) data = await once();
+  for (let i = 0; i < rounds; i += 1) await once();
   const took = performance.now() - started;
   await worker.terminate();
   return (took / rounds) * 1000;
@@ -75,7 +75,7 @@ for (const [label, bytes, rounds] of [
       reader.get();
     }) - update;
   const cachedRead = time(() => reader.get());
-  const postMessage = await roundTrips(value, rounds);
+  const postMessage = await sends(value, rounds);
   results.sizes.push({ label, bytes: shared.byteLength, update, freshRead, cachedRead, postMessage });
   console.log(label, { update, freshRead, cachedRead, postMessage });
 }

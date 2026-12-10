@@ -1,5 +1,5 @@
 {
-  "name": "shared-object",
+  "name": "multithread-object",
   "version": "0.0.0",
   "description": "One JSON object that every thread reads and changes.",
   "type": "module",
@@ -51,11 +51,11 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/finom/shared-object.git"
+    "url": "git+https://github.com/finom/multithread-object.git"
   },
-  "homepage": "https://github.com/finom/shared-object#readme",
+  "homepage": "https://github.com/finom/multithread-object#readme",
   "bugs": {
-    "url": "https://github.com/finom/shared-object/issues"
+    "url": "https://github.com/finom/multithread-object/issues"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",
