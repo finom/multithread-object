@@ -8,7 +8,7 @@ One JSON object that every thread reads and changes.
 
 It makes the code significantly simpler: threads stop sending an object back and forth, they all read and change the same one.
 
-The price is speed. The time grows in a straight line with the size of the object, same as with `postMessage`, but about 1.5 times steeper: 9 ms against 6 ms at 1 MB. For small objects, up to a few KB, the difference is too small to matter.
+The price is speed. The time grows in a straight line with the size of the object, same as with `postMessage`, but about 1.5 times steeper. For small objects, up to a few KB, the difference is too small to matter.
 
 If your object is small, or that price is fine for your work, you get significantly simpler code.
 
