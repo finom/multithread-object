@@ -1,0 +1,99 @@
+name: Publish
+
+on:
+  push:
+    tags: ["v*"]
+  # A manual run is a dry run: it checks everything and publishes nothing.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing (OIDC) + provenance
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      # A mistyped tag would otherwise publish whatever version package.json happens to hold.
+      # The GitHub release takes its text from the version's CHANGELOG section.
+      # A dry run checks the version in package.json.
+      - name: Check the tag matches package.json and CHANGELOG.md
+        run: |
+          pkg="$(node -p 'require("./package.json").version')"
+          tag="$pkg"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then tag="${GITHUB_REF_NAME#v}"; fi
+          if [ "$tag" != "$pkg" ]; then
+            echo "tag v$tag does not match package.json $pkg" >&2
+            exit 1
+          fi
+          node scripts/changelog-section.mjs CHANGELOG.md "$tag" >/dev/null
+      # npm publish --dry-run refuses a version already on npm, so the dry run only packs.
+      - name: Dry run
+        if: github.event_name == 'workflow_dispatch'
+        run: npm pack --dry-run
+      - if: github.event_name != 'workflow_dispatch'
+        run: npm publish --provenance --access public
+
+  # Scorecard's Signed-Releases reads GitHub release assets, not npm.
+  release:
+    needs: publish
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # gh release create
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Create a GitHub release with the CHANGELOG section and the npm provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          version="$(jq -r .version package.json)"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then version="${GITHUB_REF_NAME#v}"; fi
+          tag="v$version"
+          file="$tag.intoto.jsonl"
+          node scripts/changelog-section.mjs CHANGELOG.md "$version" >notes.md
+          printf '\n[Full changelog](https://github.com/%s/blob/%s/CHANGELOG.md) · [npm](https://www.npmjs.com/package/shared-object/v/%s)\n' \
+            "$GITHUB_REPOSITORY" "$tag" "$version" >>notes.md
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            # Dry run: the run summary shows the release text, and nothing is created.
+            {
+              echo "## Release $tag (dry run)"
+              cat notes.md
+              echo
+              if curl -fsSL "https://registry.npmjs.org/-/npm/v1/attestations/shared-object@$version" |
+                jq -e '.attestations[] | select(.predicateType | startswith("https://slsa.dev/provenance/"))' >/dev/null; then
+                echo "npm provenance for $version: found"
+              else
+                echo "npm provenance for $version: not on npm yet"
+              fi
+            } | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          # A release that has its provenance is done; its text stays as it is.
+          if gh release view "$tag" --json assets --jq '.assets[].name' 2>/dev/null | grep -qxF "$file"; then exit 0; fi
+          # npm serves the attestations a few minutes after the publish.
+          curl -fsSL --retry 40 --retry-delay 15 --retry-all-errors \
+            "https://registry.npmjs.org/-/npm/v1/attestations/shared-object@$version" |
+            jq -ce '.attestations[] | select(.predicateType | startswith("https://slsa.dev/provenance/")) | .bundle.dsseEnvelope' \
+            >"$file"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" "$file" --clobber
+            gh release edit "$tag" --notes-file notes.md
+          else
+            gh release create "$tag" "$file" --verify-tag --title "$tag" --notes-file notes.md
+          fi

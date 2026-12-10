@@ -1,0 +1,234 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { attachShared, createShared } from '../dist/index.js';
+
+test('holds a value and gives it back', () => {
+  const shared = createShared({ count: 0, tags: ['a'], nested: { on: true, nothing: null } });
+  assert.deepEqual(shared.get(), { count: 0, tags: ['a'], nested: { on: true, nothing: null } });
+  assert.equal(shared.version, 0);
+  assert.ok(shared.buffer instanceof SharedArrayBuffer);
+});
+
+test('set replaces the value and update changes it, in place or by returning a new one', () => {
+  const shared = createShared({ count: 0 });
+  shared.set({ count: 5 });
+  assert.deepEqual(shared.get(), { count: 5 });
+  shared.update((data) => {
+    data.count += 1;
+  });
+  assert.deepEqual(shared.get(), { count: 6 });
+  shared.update((data) => ({ count: data.count * 2 }));
+  assert.deepEqual(shared.get(), { count: 12 });
+  assert.equal(shared.version, 3);
+});
+
+test('a second handle on the same buffer sees every change', () => {
+  const first = createShared<{ count: number }>({ count: 0 });
+  const second = attachShared<{ count: number }>(first.buffer);
+  first.set({ count: 1 });
+  assert.deepEqual(second.get(), { count: 1 });
+  second.update((data) => ({ count: data.count + 1 }));
+  assert.deepEqual(first.get(), { count: 2 });
+  assert.equal(first.version, second.version);
+});
+
+test('any JSON value works at the top: arrays, strings, numbers, null', () => {
+  for (const value of [[1, 'two', null], 'text', 42, -0.5, true, null, {}, []]) {
+    const shared = createShared<unknown>(value);
+    assert.deepEqual(shared.get(), value);
+    shared.set([value, value]);
+    assert.deepEqual(shared.get(), [value, value]);
+  }
+});
+
+test('emojis and every other kind of text survive', () => {
+  const text = 'héllo 🦫👨‍👩‍👧 Одеса 日本 \u0000 \ud83d "quoted" \\ \n';
+  const shared = createShared({ text });
+  assert.equal(shared.get().text, text);
+  // 4 bytes for the capybara in UTF-8
+  assert.equal(createShared('🦫').byteLength, 6);
+});
+
+test('the value is stored as JSON: a Date comes back as text and undefined fields go away', () => {
+  const shared = createShared<unknown>({ at: new Date(0), gone: undefined, kept: 1 });
+  assert.deepEqual(shared.get(), { at: '1970-01-01T00:00:00.000Z', kept: 1 });
+  shared.set({ at: new Date(1000), gone: undefined });
+  assert.deepEqual(shared.get(), { at: '1970-01-01T00:00:01.000Z' });
+});
+
+test('a value that is not JSON is refused and the old one stays', () => {
+  const shared = createShared<unknown>({ fine: true });
+  assert.throws(() => shared.set(undefined), TypeError);
+  assert.throws(() => shared.set(() => 1), TypeError);
+  assert.throws(() => shared.set({ big: 10n }), TypeError);
+  const loop: Record<string, unknown> = {};
+  loop.self = loop;
+  assert.throws(() => shared.set(loop), TypeError);
+  assert.throws(() => createShared(undefined), TypeError);
+  assert.deepEqual(shared.get(), { fine: true });
+  assert.equal(shared.version, 0);
+  // and the lock is free again
+  shared.set({ fine: false });
+  assert.deepEqual(shared.get(), { fine: false });
+});
+
+test('the version grows only when the stored value really changes', () => {
+  const shared = createShared({ count: 1 });
+  shared.set({ count: 1 });
+  shared.update(() => undefined);
+  shared.update((data) => ({ ...data }));
+  assert.equal(shared.version, 0);
+  shared.set({ count: 2 });
+  assert.equal(shared.version, 1);
+});
+
+test('get gives the same parsed object until the value changes', () => {
+  const first = createShared({ list: [1, 2, 3] });
+  const second = attachShared<{ list: number[] }>(first.buffer);
+  const before = second.get();
+  assert.equal(second.get(), before);
+  first.update((data) => {
+    data.list.push(4);
+  });
+  assert.notEqual(second.get(), before);
+  assert.deepEqual(second.get().list, [1, 2, 3, 4]);
+});
+
+test('memory grows with the value, up to maxBytes', () => {
+  const shared = createShared({ text: '' }, { maxBytes: 1024 * 1024 });
+  const reader = attachShared<{ text: string }>(shared.buffer);
+  assert.equal(shared.buffer.byteLength, 1024);
+  shared.set({ text: 'x'.repeat(5000) });
+  assert.ok(shared.buffer.byteLength >= 5000 && shared.buffer.byteLength < 20000);
+  assert.equal(reader.get().text.length, 5000);
+  shared.set({ text: 'y'.repeat(900_000) });
+  assert.equal(reader.get().text, 'y'.repeat(900_000));
+  assert.ok(shared.buffer.byteLength <= 1024 * 1024);
+  // memory does not shrink, the value does
+  shared.set({ text: 'small' });
+  assert.equal(reader.get().text, 'small');
+  assert.equal(shared.byteLength, 16);
+});
+
+test('a value above maxBytes is refused and the old one stays', () => {
+  const shared = createShared({ text: 'kept' }, { maxBytes: 4096 });
+  assert.throws(() => shared.set({ text: 'x'.repeat(5000) }), RangeError);
+  assert.throws(
+    () =>
+      shared.update((data) => {
+        data.text = 'z'.repeat(5000);
+      }),
+    RangeError
+  );
+  assert.deepEqual(shared.get(), { text: 'kept' });
+  // exactly at the limit: 16 bytes of header, 11 of JSON around the text
+  shared.set({ text: 'x'.repeat(4096 - 16 - 11) });
+  assert.equal(shared.buffer.byteLength, 4096);
+  assert.throws(() => shared.set({ text: 'x'.repeat(4096 - 16 - 10) }), RangeError);
+  assert.throws(() => createShared('x'.repeat(100), { maxBytes: 64 }), RangeError);
+  assert.throws(() => createShared(1, { maxBytes: 10 }), RangeError);
+  assert.throws(() => createShared(1, { maxBytes: 100.5 }), RangeError);
+});
+
+test('an engine that cannot grow shared memory gets all of it at once', () => {
+  const Real = globalThis.SharedArrayBuffer;
+  // An older engine ignores the second argument.
+  class Fixed extends Real {
+    constructor(length: number) {
+      super(length);
+    }
+  }
+  globalThis.SharedArrayBuffer = Fixed as typeof SharedArrayBuffer;
+  try {
+    const shared = createShared({ text: '' }, { maxBytes: 8192 });
+    assert.equal(shared.buffer.byteLength, 8192);
+    shared.set({ text: 'x'.repeat(8000) });
+    assert.equal(shared.get().text.length, 8000);
+    assert.throws(() => shared.set({ text: 'x'.repeat(9000) }), RangeError);
+  } finally {
+    globalThis.SharedArrayBuffer = Real;
+  }
+});
+
+test('when a change throws, the value stays and the lock is free', () => {
+  const shared = createShared({ count: 1 });
+  assert.throws(
+    () =>
+      shared.update((data) => {
+        data.count = 99;
+        throw new Error('no');
+      }),
+    /no/
+  );
+  assert.deepEqual(shared.get(), { count: 1 });
+  shared.update((data) => ({ count: data.count + 1 }));
+  assert.deepEqual(shared.get(), { count: 2 });
+});
+
+test('update inside update of the same object is an error, not a freeze', () => {
+  const shared = createShared({ count: 1 });
+  assert.throws(
+    () =>
+      shared.update(() => {
+        shared.set({ count: 2 });
+      }),
+    /inside another update/
+  );
+  assert.deepEqual(shared.get(), { count: 1 });
+  // reading inside is fine
+  shared.update((data) => ({ count: data.count + shared.get().count }));
+  assert.deepEqual(shared.get(), { count: 2 });
+});
+
+test('updateAsync changes the value, waits its turn and takes async changes', async () => {
+  const shared = createShared({ log: [] as number[] });
+  const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  await Promise.all(
+    [1, 2, 3, 4, 5].map((n) =>
+      shared.updateAsync(async (data) => {
+        const seen = data.log.length;
+        await sleep(5 - n);
+        // nobody else got in while this one slept
+        assert.equal(shared.get().log.length, seen);
+        data.log.push(n);
+      })
+    )
+  );
+  assert.deepEqual(shared.get().log, [1, 2, 3, 4, 5]);
+  await assert.rejects(
+    shared.updateAsync(async () => {
+      throw new Error('no');
+    }),
+    /no/
+  );
+  await shared.updateAsync(() => ({ log: [] }));
+  assert.deepEqual(shared.get(), { log: [] });
+});
+
+test('update is refused while an updateAsync of the same thread holds the lock', async () => {
+  const shared = createShared({ count: 0 });
+  await shared.updateAsync(async (data) => {
+    assert.throws(() => shared.set({ count: 5 }), /inside another update/);
+    data.count = 1;
+  });
+  assert.deepEqual(shared.get(), { count: 1 });
+});
+
+test('attachShared refuses anything that createShared did not make', () => {
+  assert.throws(() => attachShared(new SharedArrayBuffer(64)), TypeError);
+  assert.throws(() => attachShared(new SharedArrayBuffer(4)), TypeError);
+  assert.throws(() => attachShared(new ArrayBuffer(64) as unknown as SharedArrayBuffer), TypeError);
+  assert.throws(() => attachShared({} as SharedArrayBuffer), TypeError);
+  assert.throws(() => attachShared(null as unknown as SharedArrayBuffer), TypeError);
+});
+
+test('without SharedArrayBuffer the error says why', () => {
+  const Real = globalThis.SharedArrayBuffer;
+  // @ts-expect-error a page without cross-origin isolation
+  delete globalThis.SharedArrayBuffer;
+  try {
+    assert.throws(() => createShared(1), /cross-origin isolation/);
+  } finally {
+    globalThis.SharedArrayBuffer = Real;
+  }
+});

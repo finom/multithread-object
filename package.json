@@ -1,0 +1,66 @@
+{
+  "name": "shared-object",
+  "version": "0.0.0",
+  "description": "One JSON object shared between threads, without sending it.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "prepare": "tsc",
+    "typecheck": "tsc -p test",
+    "lint": "biome check",
+    "lint:fix": "biome check --write",
+    "test": "npm run build && npm run typecheck && npm run lint && node --test \"test/*.test.ts\"",
+    "test:browser": "npm run build && node test/browser/run.mjs",
+    "patch": "node scripts/next-section.mjs patch && npm test && npm run test:browser && npm version patch",
+    "minor": "node scripts/next-section.mjs minor && npm test && npm run test:browser && npm version minor",
+    "postversion": "git push && git push --tags",
+    "prepublishOnly": "node -e \"if (!process.env.CI) throw new Error('Publish from CI: run npm run patch, the tag push publishes')\"",
+    "bench": "npm run build && node bench/run.mjs",
+    "draw": "node scripts/draw.mjs"
+  },
+  "keywords": [
+    "sharedarraybuffer",
+    "atomics",
+    "worker",
+    "worker-threads",
+    "web-worker",
+    "threads",
+    "shared-memory",
+    "shared-state",
+    "mutex",
+    "json"
+  ],
+  "author": "Andrey Gubanov",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/finom/shared-object.git"
+  },
+  "homepage": "https://github.com/finom/shared-object#readme",
+  "bugs": {
+    "url": "https://github.com/finom/shared-object/issues"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.10",
+    "@types/node": "^26.6.11",
+    "fast-check": "^4.11.0",
+    "typescript": "^7.0.2"
+  }
+}
