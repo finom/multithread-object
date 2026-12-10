@@ -1,6 +1,6 @@
 # multithread-object
 
-[![CI](https://github.com/finom/multithread-object/actions/workflows/ci.yml/badge.svg)](https://github.com/finom/multithread-object/actions/workflows/ci.yml) [![npm version](https://img.shields.io/npm/v/multithread-object.svg?color=brightgreen)](https://www.npmjs.com/package/multithread-object) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/finom/multithread-object/badge)](https://scorecard.dev/viewer/?uri=github.com/finom/multithread-object)
+[![CI](https://github.com/finom/multithread-object/actions/workflows/ci.yml/badge.svg)](https://github.com/finom/multithread-object/actions/workflows/ci.yml) [![npm version](https://img.shields.io/npm/v/multithread-object.svg?color=brightgreen)](https://www.npmjs.com/package/multithread-object) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/finom/multithread-object/badge)](https://scorecard.dev/viewer/?uri=github.com/finom/multithread-object) [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17952/badge)](https://www.bestpractices.dev/projects/17952)
 
 An experimental library that lets every thread read and change one JSON object: web workers in a browser, worker threads in Node. The code gets significantly simpler, because threads stop sending the object back and forth.
 
