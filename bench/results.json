@@ -1,64 +1,157 @@
 {
-  "node": "v24.21.0",
   "cpu": "Apple M4 Pro",
-  "sizes": [
-    {
-      "label": "100 bytes",
-      "bytes": 152,
-      "update": 1.4341812133789062,
-      "freshRead": 1.1952846069336038,
-      "cachedRead": 0.009237478256225576,
-      "postMessage": 11.283647900000005
-    },
-    {
-      "label": "1 KB",
-      "bytes": 1066,
-      "update": 5.751953125000098,
-      "freshRead": 5.695048339843689,
-      "cachedRead": 0.011661887168884413,
-      "postMessage": 16.883687499999997
-    },
-    {
-      "label": "10 KB",
-      "bytes": 10058,
-      "update": 46.06608007812518,
-      "freshRead": 45.705080078127125,
-      "cachedRead": 0.011664887428283408,
-      "postMessage": 79.87465819999997
-    },
-    {
-      "label": "100 KB",
-      "bytes": 100006,
-      "update": 429.5227968750055,
-      "freshRead": 454.7558593749841,
-      "cachedRead": 0.011730074882507907,
-      "postMessage": 596.8043750000015
-    },
-    {
-      "label": "1 MB",
-      "bytes": 1000017,
-      "update": 4440.505250000115,
-      "freshRead": 4414.10924999991,
-      "cachedRead": 0.011885643005371711,
-      "postMessage": 6269.70374999999
-    }
-  ],
+  "node": {
+    "version": "v24.21.0",
+    "sizes": [
+      {
+        "bytes": 152,
+        "update": 1.4845834960937505,
+        "freshRead": 1.2112935791015642,
+        "cachedRead": 0.009167194366455089,
+        "postMessage": 10.794050000000015
+      },
+      {
+        "bytes": 345,
+        "update": 2.3556086425781246,
+        "freshRead": 2.200594482421866,
+        "cachedRead": 0.011832018375396722,
+        "postMessage": 10.607641799999964
+      },
+      {
+        "bytes": 1065,
+        "update": 5.628499267578135,
+        "freshRead": 5.668741943359423,
+        "cachedRead": 0.012602090835571282,
+        "postMessage": 16.350167000000056
+      },
+      {
+        "bytes": 3056,
+        "update": 14.417073242187328,
+        "freshRead": 15.19799804687505,
+        "cachedRead": 0.01189986848831176,
+        "postMessage": 33.244190404796846
+      },
+      {
+        "bytes": 10058,
+        "update": 53.1087246093751,
+        "freshRead": 43.86197851562734,
+        "cachedRead": 0.012115240097045586,
+        "postMessage": 79.54125000000204
+      },
+      {
+        "bytes": 30028,
+        "update": 137.03564453124883,
+        "freshRead": 153.12158203125037,
+        "cachedRead": 0.011994183063507476,
+        "postMessage": 203.10261194029394
+      },
+      {
+        "bytes": 100006,
+        "update": 452.98698437500207,
+        "freshRead": 479.2734531249607,
+        "cachedRead": 0.011761903762817945,
+        "postMessage": 606.5241600000081
+      },
+      {
+        "bytes": 300055,
+        "update": 1430.9427500000993,
+        "freshRead": 1475.6771249998337,
+        "cachedRead": 0.012108286380768316,
+        "postMessage": 1758.664179999978
+      },
+      {
+        "bytes": 1000017,
+        "update": 4458.552000000054,
+        "freshRead": 4631.531500000165,
+        "cachedRead": 0.011846125125884732,
+        "postMessage": 5974.635000000017
+      }
+    ]
+  },
+  "browser": {
+    "version": "158",
+    "sizes": [
+      {
+        "bytes": 152,
+        "update": 1.9949340821767692,
+        "freshRead": 1.221618655108614,
+        "cachedRead": 0.007197856902507738,
+        "postMessage": 12.173000001907349
+      },
+      {
+        "bytes": 345,
+        "update": 3.00781249825377,
+        "freshRead": 2.3718261654721573,
+        "cachedRead": 0.008760690690223782,
+        "postMessage": 11.562999999523162
+      },
+      {
+        "bytes": 1066,
+        "update": 5.059814458945766,
+        "freshRead": 4.874267571722157,
+        "cachedRead": 0.008852481855115002,
+        "postMessage": 14.83500000834465
+      },
+      {
+        "bytes": 3056,
+        "update": 10.988769528921694,
+        "freshRead": 11.520996107719839,
+        "cachedRead": 0.00888943671384368,
+        "postMessage": 28.29085457986263
+      },
+      {
+        "bytes": 10058,
+        "update": 33.03222655085847,
+        "freshRead": 35.288085986394435,
+        "cachedRead": 0.008720159527797477,
+        "postMessage": 57.87500023841858
+      },
+      {
+        "bytes": 30028,
+        "update": 94.94140627793968,
+        "freshRead": 104.82421866618097,
+        "cachedRead": 0.008753538125461091,
+        "postMessage": 159.1044780033738
+      },
+      {
+        "bytes": 100006,
+        "update": 312.26562475785613,
+        "freshRead": 350.07812501862645,
+        "cachedRead": 0.00889658927860637,
+        "postMessage": 409.90000009536743
+      },
+      {
+        "bytes": 300055,
+        "update": 889.3749993294477,
+        "freshRead": 1084.374999627471,
+        "cachedRead": 0.008993148796321293,
+        "postMessage": 1258.3000004291534
+      },
+      {
+        "bytes": 1000017,
+        "update": 3206.875003874302,
+        "freshRead": 3403.1249955296516,
+        "cachedRead": 0.008738040918387924,
+        "postMessage": 4402.300000190735
+      }
+    ]
+  },
   "threads": [
     {
       "threads": 1,
-      "updatesPerSecond": 876837
+      "updatesPerSecond": 883628
     },
     {
       "threads": 2,
-      "updatesPerSecond": 743554
+      "updatesPerSecond": 816511
     },
     {
       "threads": 4,
-      "updatesPerSecond": 672333
+      "updatesPerSecond": 630307
     },
     {
       "threads": 8,
-      "updatesPerSecond": 708437
+      "updatesPerSecond": 591592
     }
   ]
 }

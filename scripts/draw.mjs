@@ -72,57 +72,96 @@ const card =
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640" role="img" aria-label="multithread-object: one JSON object shared between threads">` +
   `<title>multithread-object: one JSON object shared between threads</title>` +
   `<rect width="1280" height="640" fill="${C.surface}"/>` +
-  text(72, 150, 'multithread-object', { size: 112, weight: 700, fill: C.mark, font: MONO }) +
+  text(74, 150, 'multithread-object', { size: 98, weight: 700, fill: C.mark, font: MONO }) +
   text(78, 222, 'One JSON object that every thread reads and changes.', { size: 42, fill: C.dim }) +
   shared(78, 296, { scale: 1.42, gap: 130, width: 330 }) +
   '</svg>\n';
 
 // ---------- the speed chart, from bench/results.json ----------
-const NAME = 'multithread-object';
 const bench = JSON.parse(readFileSync(new URL('../bench/results.json', import.meta.url), 'utf8'));
 const ms = (micro) => {
   const value = micro / 1000;
   return `${value >= 10 ? value.toFixed(0) : value >= 1 ? value.toFixed(1) : value.toPrecision(value < 0.01 ? 1 : 2)} ms`;
 };
-const names = ['150 bytes', '1 KB', '10 KB', '100 KB', '1 MB'];
+
+/** A smooth line through the points (Catmull-Rom, as cubic curves). */
+const smooth = (points) => {
+  let d = `M${points[0][0].toFixed(1)} ${points[0][1].toFixed(1)}`;
+  for (let i = 0; i < points.length - 1; i += 1) {
+    const [p0, p1, p2, p3] = [
+      points[Math.max(0, i - 1)],
+      points[i],
+      points[i + 1],
+      points[Math.min(points.length - 1, i + 2)],
+    ];
+    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
+    const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+    d += ` C${c1[0].toFixed(1)} ${c1[1].toFixed(1)} ${c2[0].toFixed(1)} ${c2[1].toFixed(1)} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`;
+  }
+  return d;
+};
+
+const X_TICKS = [
+  [100, '100 B'],
+  [1000, '1 KB'],
+  [10_000, '10 KB'],
+  [100_000, '100 KB'],
+  [1_000_000, '1 MB'],
+];
+const Y_TICKS = [1, 10, 100, 1000, 10_000]; // microseconds
+
+/** One panel: time against JSON size for this library and for postMessage, both axes logarithmic. */
+const panel = (x, y, w, h, title, sizes) => {
+  const px = (bytes) => x + ((Math.log10(bytes) - 2) / 4) * w;
+  const py = (micro) => y + h - (Math.log10(micro) / 4) * h;
+  let out = text(x, y - 26, title, { size: 20, weight: 700 });
+  for (const tick of Y_TICKS) {
+    out += `<line x1="${x}" y1="${py(tick)}" x2="${x + w}" y2="${py(tick)}" stroke="${C.line}" stroke-width="1" opacity="0.6"/>`;
+    out += text(x - 10, py(tick) + 5, `${tick / 1000} ms`, { size: 13, fill: C.dim, anchor: 'end' });
+  }
+  for (const [bytes, label] of X_TICKS)
+    out += text(px(bytes), y + h + 24, label, { size: 13, fill: C.dim, anchor: 'middle' });
+  const mine = sizes.map((size) => [px(size.bytes), py(size.update + size.freshRead)]);
+  const other = sizes.map((size) => [px(size.bytes), py(size.postMessage)]);
+  out += `<path d="${smooth(other)}" fill="none" stroke="${C.dim}" stroke-width="2.5" stroke-linecap="round"/>`;
+  out += `<path d="${smooth(mine)}" fill="none" stroke="${C.mark}" stroke-width="3" stroke-linecap="round"/>`;
+  const first = sizes[0];
+  const last = sizes.at(-1);
+  out += text(mine[0][0] + 10, mine[0][1] + 22, ms(first.update + first.freshRead), {
+    size: 15,
+    weight: 700,
+    fill: C.mark,
+  });
+  out += text(other[0][0] + 10, other[0][1] - 12, ms(first.postMessage), { size: 15, fill: C.dim });
+  out += text(x + w + 10, mine.at(-1)[1] + 1, ms(last.update + last.freshRead), {
+    size: 15,
+    weight: 700,
+    fill: C.mark,
+  });
+  out += text(x + w + 10, other.at(-1)[1] + 15, ms(last.postMessage), { size: 15, fill: C.dim });
+  return out;
+};
+
 const chart = (() => {
   const CW = 1040;
-  const rowH = 78;
-  const top = 150;
-  const CH = top + bench.sizes.length * rowH + 30;
-  const left = 170;
-  const full = CW - left - 230; // the longer bar of every row has this length
-  let out =
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${CW} ${CH}" width="${CW}" height="${CH}" role="img" aria-label="Time for one change to reach another thread: this library against postMessage, by JSON size.">` +
-    `<title>Time for one change to reach another thread: this library against postMessage, by JSON size.</title>` +
+  const CH = 540;
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${CW} ${CH}" width="${CW}" height="${CH}" role="img" aria-label="Time for one change to reach another thread, by JSON size, in Node and in Chrome: multithread-object against one postMessage.">` +
+    `<title>Time for one change to reach another thread, by JSON size, in Node and in Chrome: multithread-object against one postMessage.</title>` +
     box(0, 0, CW, CH, { fill: C.surface, r: 20 }) +
-    text(40, 56, 'One change, seen by another thread', { size: 24, weight: 700 }) +
-    text(40, 86, `Each pair is drawn to its own scale. ${bench.node.replace('v', 'Node ')}, ${bench.cpu}.`, {
+    text(40, 56, 'How speed depends on size', { size: 24, weight: 700 }) +
+    text(40, 86, `Time for one change to reach another thread, by size of the JSON. ${bench.cpu}.`, {
       size: 16,
       fill: C.dim,
     }) +
-    `<rect x="40" y="108" width="16" height="16" rx="4" fill="${C.mark}"/>` +
-    text(64, 122, NAME, { size: 15 }) +
-    `<rect x="${64 + NAME.length * 8.4 + 24}" y="108" width="16" height="16" rx="4" fill="${C.line}"/>` +
-    text(64 + NAME.length * 8.4 + 48, 122, 'postMessage, one send', { size: 15 });
-  bench.sizes.forEach((size, i) => {
-    const y = top + i * rowH;
-    const mine = size.update + size.freshRead;
-    const longest = Math.max(mine, size.postMessage);
-    const width = (mine / longest) * full;
-    const other = (size.postMessage / longest) * full;
-    const ratio =
-      mine < size.postMessage
-        ? `${(size.postMessage / mine).toFixed(1)}× faster`
-        : `${(mine / size.postMessage).toFixed(1)}× slower`;
-    out += text(left - 20, y + 34, names[i], { size: 18, anchor: 'end' });
-    out += `<rect x="${left}" y="${y}" width="${width.toFixed(1)}" height="24" rx="4" fill="${C.mark}"/>`;
-    out += text(left + width + 12, y + 18, ms(mine), { size: 16, weight: 700 });
-    out += text(left + width + 12 + ms(mine).length * 9.6 + 10, y + 18, ratio, { size: 15, fill: C.dim });
-    out += `<rect x="${left}" y="${y + 26}" width="${other.toFixed(1)}" height="24" rx="4" fill="${C.line}"/>`;
-    out += text(left + other + 12, y + 44, ms(size.postMessage), { size: 16, fill: C.dim });
-  });
-  return `${out}</svg>\n`;
+    `<line x1="40" y1="116" x2="68" y2="116" stroke="${C.mark}" stroke-width="3" stroke-linecap="round"/>` +
+    text(78, 121, 'multithread-object', { size: 15 }) +
+    `<line x1="240" y1="116" x2="268" y2="116" stroke="${C.dim}" stroke-width="2.5" stroke-linecap="round"/>` +
+    text(278, 121, 'postMessage', { size: 15 }) +
+    panel(105, 200, 355, 280, `Node ${bench.node.version.replace('v', '').split('.')[0]}`, bench.node.sizes) +
+    panel(600, 200, 355, 280, `Chrome ${bench.browser.version}`, bench.browser.sizes) +
+    '</svg>\n'
+  );
 })();
 
 mkdirSync(new URL('../images/', import.meta.url), { recursive: true });
