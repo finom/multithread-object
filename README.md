@@ -31,7 +31,7 @@ npm install shared-object
 
 - `createShared(value, { maxBytes })`: a JSON value in shared memory. `maxBytes` is its top size, 16 MiB by default.
 - `attachShared(buffer)`: the same value in another thread.
-- `get()`: the current value. Takes no lock.
+- `get()`: the current value, frozen. Takes no lock.
 - `set(value)`: replaces it.
 - `update(change)`: changes it while no other thread can. Change `data` in place or return a new value.
 - `updateAsync(change)`: the same without blocking the thread.
@@ -54,11 +54,11 @@ One change in one thread, read in another, against `postMessage` there and back.
 
 | JSON size | shared-object | `postMessage` |
 | --------- | ------------- | ------------- |
-| 150 bytes | 0.002 ms      | 0.012 ms      |
-| 1 KB      | 0.009 ms      | 0.032 ms      |
-| 10 KB     | 0.073 ms      | 0.19 ms       |
-| 100 KB    | 0.72 ms       | 1.6 ms        |
-| 1 MB      | 7.0 ms        | 16 ms         |
+| 150 bytes | 0.003 ms      | 0.012 ms      |
+| 1 KB      | 0.012 ms      | 0.035 ms      |
+| 10 KB     | 0.094 ms      | 0.19 ms       |
+| 100 KB    | 0.89 ms       | 1.7 ms        |
+| 1 MB      | 9.0 ms        | 16 ms         |
 
 ## How it works
 
@@ -141,7 +141,7 @@ function update(change) {
 ## Limits
 
 - JSON only: a `Date` comes back as text; `undefined` and functions are dropped.
-- Treat what `get()` returns as read-only.
+- What `get()` returns is frozen. To change the value, use `set` or `update`.
 - A thread killed inside `set` or `update` keeps the lock forever.
 - The memory only grows. A smaller value does not give it back.
 

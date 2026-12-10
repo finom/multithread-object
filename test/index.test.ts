@@ -308,3 +308,34 @@ test('a named function that returns nothing is a valid change', async () => {
   await shared.updateAsync(addLater);
   assert.deepEqual(shared.get(), { count: 4 });
 });
+
+test('what get returns is frozen at every depth, and a change still gets a value it can edit', () => {
+  const shared = createShared({ count: 1, list: [{ name: 'a' }], inner: { deep: { on: true } } });
+  const value = shared.get();
+  assert.ok(Object.isFrozen(value));
+  assert.ok(Object.isFrozen(value.list));
+  assert.ok(Object.isFrozen(value.list[0]));
+  assert.ok(Object.isFrozen(value.inner.deep));
+  assert.throws(() => {
+    // @ts-expect-error the type is read-only too
+    value.count = 2;
+  }, TypeError);
+  assert.throws(() => {
+    // @ts-expect-error
+    value.list.push({ name: 'b' });
+  }, TypeError);
+  assert.throws(() => {
+    // @ts-expect-error
+    value.inner.deep.on = false;
+  }, TypeError);
+  assert.deepEqual(shared.get(), { count: 1, list: [{ name: 'a' }], inner: { deep: { on: true } } });
+
+  shared.update((data) => {
+    assert.equal(Object.isFrozen(data), false);
+    data.count = 2;
+    data.list.push({ name: 'b' });
+    data.inner.deep.on = false;
+  });
+  assert.deepEqual(shared.get(), { count: 2, list: [{ name: 'a' }, { name: 'b' }], inner: { deep: { on: false } } });
+  assert.ok(Object.isFrozen(shared.get().list[1]));
+});

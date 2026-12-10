@@ -5,60 +5,60 @@
     {
       "label": "100 bytes",
       "bytes": 152,
-      "update": 1.4804077148437516,
-      "freshRead": 0.7724635009765579,
-      "cachedRead": 0.00931720924377444,
-      "postMessage": 11.72071249999999
+      "update": 1.4632593383789063,
+      "freshRead": 1.1623307495117163,
+      "cachedRead": 0.009221126794815057,
+      "postMessage": 12.080660450000003
     },
     {
       "label": "1 KB",
       "bytes": 1066,
-      "update": 5.747904541015592,
-      "freshRead": 3.373128173828176,
-      "cachedRead": 0.011383335113525263,
-      "postMessage": 32.033797949999965
+      "update": 6.323079589843794,
+      "freshRead": 5.562194824218714,
+      "cachedRead": 0.011827329635620294,
+      "postMessage": 34.71219999999998
     },
     {
       "label": "10 KB",
       "bytes": 10058,
-      "update": 46.47998046874946,
-      "freshRead": 26.9894199218772,
-      "cachedRead": 0.011496365070343042,
-      "postMessage": 192.60592499999984
+      "update": 47.15494921875063,
+      "freshRead": 47.05810546875,
+      "cachedRead": 0.011779685974121212,
+      "postMessage": 185.38662499999992
     },
     {
       "label": "100 KB",
       "bytes": 100006,
-      "update": 438.74804687499136,
-      "freshRead": 285.84960937502046,
-      "cachedRead": 0.01144152879715022,
-      "postMessage": 1600.604707999999
+      "update": 436.690093750002,
+      "freshRead": 453.26303125003164,
+      "cachedRead": 0.011949400424956895,
+      "postMessage": 1671.3779589999995
     },
     {
       "label": "1 MB",
       "bytes": 1000017,
-      "update": 4454.005125000094,
-      "freshRead": 2579.61987499948,
-      "cachedRead": 0.011428097724914925,
-      "postMessage": 16401.418749999975
+      "update": 4440.791750000017,
+      "freshRead": 4532.187499999736,
+      "cachedRead": 0.0116771259307865,
+      "postMessage": 16079.498750000002
     }
   ],
   "threads": [
     {
       "threads": 1,
-      "updatesPerSecond": 830411
+      "updatesPerSecond": 892957
     },
     {
       "threads": 2,
-      "updatesPerSecond": 785817
+      "updatesPerSecond": 758613
     },
     {
       "threads": 4,
-      "updatesPerSecond": 625353
+      "updatesPerSecond": 625070
     },
     {
       "threads": 8,
-      "updatesPerSecond": 646098
+      "updatesPerSecond": 637579
     }
   ]
 }

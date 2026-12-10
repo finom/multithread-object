@@ -27,11 +27,18 @@ export interface SharedOptions {
   maxBytes?: number;
 }
 
+/** The same type with every object and array in it read-only, at any depth. */
+export type DeepReadonly<T> = T extends (infer Item)[]
+  ? readonly DeepReadonly<Item>[]
+  : T extends object
+    ? { readonly [Key in keyof T]: DeepReadonly<T[Key]> }
+    : T;
+
 export interface Shared<T> {
   /** Send this to another thread and pass it to `attachShared` there. */
   readonly buffer: SharedArrayBuffer;
-  /** The current value. Takes no lock. Treat the result as read-only: change the value with `set` or `update`. */
-  get(): T;
+  /** The current value, frozen. Takes no lock. To change the value, use `set` or `update`. */
+  get(): DeepReadonly<T>;
   /** Replaces the value. */
   set(value: T): void;
   /**
@@ -66,6 +73,15 @@ const held = new WeakSet<SharedArrayBuffer>();
 // sleeps in update(), where it cannot run; so with any of them waiting, update() wakes up by itself to look.
 let asyncWaiters = 0;
 
+/** Freezes a parsed JSON value all the way down. */
+const freeze = <T>(value: T): DeepReadonly<T> => {
+  if (typeof value === 'object' && value !== null) {
+    for (const inner of Object.values(value)) freeze(inner);
+    Object.freeze(value);
+  }
+  return value as DeepReadonly<T>;
+};
+
 const isShared = (value: unknown): value is SharedArrayBuffer =>
   Object.prototype.toString.call(value) === '[object SharedArrayBuffer]';
 
@@ -75,7 +91,7 @@ const attach = <T>(buffer: SharedArrayBuffer): Shared<T> => {
   const bytes = new Uint8Array(buffer, HEADER_BYTES);
 
   // The last value this thread parsed, and the sequence it belongs to.
-  let cache: T;
+  let cache: DeepReadonly<T>;
   let cachedAt = -1;
   let cached = false;
   // A browser's main thread may not block; found out on the first try.
@@ -101,7 +117,7 @@ const attach = <T>(buffer: SharedArrayBuffer): Shared<T> => {
       // The copy above is a plain read. This check is a write as far as the processor is concerned, so it
       // cannot be moved before the copy.
       if (Atomics.compareExchange(header, SEQUENCE, before, before) !== before) continue;
-      cache = JSON.parse(decoder.decode(copy));
+      cache = freeze<T>(JSON.parse(decoder.decode(copy)));
       cachedAt = before;
       cached = true;
       return;
@@ -191,17 +207,13 @@ const attach = <T>(buffer: SharedArrayBuffer): Shared<T> => {
     held.add(buffer);
   };
 
-  const get = (): T => {
+  const get = (): DeepReadonly<T> => {
     refresh();
     return cache;
   };
 
-  /** The parsed value for a change to work on. It leaves the cache, so no read sees it half-changed. */
-  const take = (): T => {
-    refresh();
-    cached = false;
-    return cache;
-  };
+  /** A parsed copy of its own for a change to work on. The caller holds the lock, so the bytes stand still. */
+  const take = (): T => JSON.parse(decoder.decode(bytes.slice(0, Atomics.load(header, LENGTH))));
 
   const update: Shared<T>['update'] = (change) => {
     lock();

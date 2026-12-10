@@ -10,6 +10,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `createShared(value, { maxBytes })` puts a JSON value into shared memory that grows with the value, and `attachShared(buffer)` opens it in another thread.
-- `get()` reads without a lock and never waits. `set(value)` and `update(change)` change the value under a lock, so no update is lost.
+- `get()` reads without a lock and gives a frozen value. `set(value)` and `update(change)` change the value under a lock, so no update is lost.
 - `updateAsync(change)` waits for the lock without blocking the thread, for the main thread of a browser.
 - `version` and `byteLength`.
