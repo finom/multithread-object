@@ -4,6 +4,14 @@
 
 One JSON object that every thread reads and changes.
 
+**Experimental, with little practical use.**
+
+It makes the code significantly simpler: threads stop sending an object back and forth, they all read and change the same one.
+
+The price is speed. The time grows in a straight line with the size of the object, same as with `postMessage`, but about 1.5 times steeper: 9 ms against 6 ms at 1 MB. For small objects, up to a few KB, the difference is too small to matter.
+
+If your object is small, or that price is fine for your work, you get significantly simpler code.
+
 ![With postMessage every thread has its own copy of the object. With multithread-object every thread reads and changes the same one.](images/one-object.svg)
 
 ```ts
@@ -51,8 +59,6 @@ In workers use `update()`. On the page's main thread use `updateAsync()`: a brow
 ## Speed
 
 ![Time for one change to reach another thread, by JSON size, in Node and in Chrome: this library against one postMessage. About the same up to 10 KB, about 1.5 times slower at 1 MB.](images/speed.svg)
-
-For objects above a few KB this is slower than `postMessage`, about 1.5 times at 1 MB: every change rewrites the whole JSON, and every thread parses it again. Below that the two are close, and tiny objects are faster (150 bytes: 0.003 ms against 0.010 ms). Reading a value that did not change costs 0.00001 ms at any size.
 
 `npm run bench` measures both on your computer.
 
