@@ -64,26 +64,31 @@ const copies = (x, y) => {
 
 const W = 1040;
 const H = 400;
-const picture =
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="With postMessage every thread has its own copy of the object. With multithread-object every thread reads and changes the same one.">` +
-  `<title>With postMessage every thread has its own copy of the object. With multithread-object every thread reads and changes the same one.</title>` +
-  `<rect width="${W}" height="${H}" rx="20" fill="${C.surface}"/>` +
-  text(40, 60, 'postMessage', { size: 24, weight: 700, font: MONO, fill: OTHER }) +
+const ALT =
+  'With postMessage and onmessage every thread has its own copy of the object. With multithread-object every thread reads and changes the same one.';
+/** The two ways side by side, drawn for a 1040 by 400 box. */
+const compare =
+  text(40, 60, 'postMessage + onmessage', { size: 24, weight: 700, font: MONO, fill: OTHER }) +
   text(40, 90, 'every thread has its own copy', { size: 16, fill: C.dim }) +
   copies(40, 140) +
   `<line x1="${W / 2}" y1="40" x2="${W / 2}" y2="${H - 40}" stroke="${C.line}" stroke-width="2" stroke-dasharray="2 8" stroke-linecap="round"/>` +
   text(W / 2 + 40, 60, 'multithread-object', { size: 24, weight: 700, font: MONO, fill: C.mark }) +
   text(W / 2 + 40, 90, 'every thread reads and changes the same one', { size: 16, fill: C.dim }) +
-  shared(W / 2 + 40, 140) +
+  shared(W / 2 + 40, 140);
+
+const picture =
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${ALT}">` +
+  `<title>${ALT}</title>` +
+  `<rect width="${W}" height="${H}" rx="20" fill="${C.surface}"/>` +
+  compare +
   '</svg>\n';
 
+// The link card is the same picture, made as large as 1280 by 640 allows.
 const card =
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640" role="img" aria-label="multithread-object: one JSON object shared by all workers">` +
-  `<title>multithread-object: one JSON object shared by all workers</title>` +
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640" role="img" aria-label="${ALT}">` +
+  `<title>${ALT}</title>` +
   `<rect width="1280" height="640" fill="${C.surface}"/>` +
-  text(78, 150, 'multithread-object', { size: 98, weight: 700, fill: C.text, font: MONO }) +
-  text(82, 218, 'One JSON object shared by all workers, in a browser or in Node.', { size: 38, fill: C.dim }) +
-  shared(310, 282, 1.5) +
+  `<g transform="translate(16 80) scale(1.2)">${compare}</g>` +
   '</svg>\n';
 
 // ---------- the speed chart, from bench/results.json ----------

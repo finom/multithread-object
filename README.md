@@ -6,7 +6,7 @@ An experimental library that lets every thread read and change one JSON object: 
 
 For small objects it is as fast as `postMessage`. The time grows in a straight line with the size of the object, as it does with `postMessage`, about 1.5 times steeper.
 
-![With postMessage every thread has its own copy of the object. With multithread-object every thread reads and changes the same one.](images/one-object.svg)
+![With postMessage and onmessage every thread has its own copy of the object. With multithread-object every thread reads and changes the same one.](images/one-object.svg)
 
 ```ts
 type State = { count: number };
