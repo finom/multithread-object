@@ -1,6 +1,9 @@
 // The measurements, the same code for Node and for a browser.
 
-export const SIZES = [100, 300, 1000, 2000, 3000, 5000, 7000, 10_000, 30_000, 100_000, 300_000, 600_000, 1_000_000];
+export const SIZES = [
+  100, 300, 1000, 2000, 3000, 5000, 7000, 10_000, 30_000, 100_000, 300_000, 600_000, 1_000_000, 3_000_000, 10_000_000,
+  30_000_000, 60_000_000, 100_000_000,
+];
 
 /** An object whose JSON is about `bytes` long: a list of small records, like rows of a table. */
 const sample = (bytes) => {
@@ -38,7 +41,7 @@ export const measure = async ({ createShared, attachShared, send }) => {
   const sizes = [];
   for (const bytes of SIZES) {
     const value = sample(bytes);
-    const shared = createShared(value);
+    const shared = createShared(value, { maxBytes: 2 ** 28 });
     const reader = attachShared(shared.buffer);
     const add = (data) => {
       data.count += 1;
@@ -52,8 +55,8 @@ export const measure = async ({ createShared, attachShared, send }) => {
       }) - update;
     const cachedRead = time(() => reader.get());
     // the median of several batches, so one slow batch does not bend the line
-    const rounds = Math.max(20, Math.min(2000, Math.round(1_000_000 / bytes)));
-    for (let i = 0; i < 30; i += 1) await send(value);
+    const rounds = Math.max(3, Math.min(2000, Math.round(20_000_000 / bytes)));
+    for (let i = 0; i < Math.min(30, rounds * 2); i += 1) await send(value);
     const batches = [];
     for (let batch = 0; batch < 9; batch += 1) {
       const started = performance.now();

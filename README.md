@@ -54,7 +54,7 @@ In workers use `update()`. On the page's main thread use `updateAsync()`: a brow
 
 ## Speed
 
-![Time for one change to reach another thread, by JSON size, in Node and in Chrome: this library against one postMessage. About the same up to 10 KB, about 1.5 times slower at 1 MB.](images/speed.svg)
+![Time for one change to reach another thread, by JSON size, in Node and in Chrome: this library against one postMessage. About the same up to 10 KB, about 1.5 times slower from 1 MB to 100 MB.](images/speed.svg)
 
 `npm run bench` measures both on your computer.
 
@@ -141,7 +141,7 @@ function update<T>(change: (data: T) => void) {
 - JSON only: a `Date` comes back as text; `undefined` and functions are dropped.
 - What `get()` returns is frozen. To change the value, use `set` or `update`.
 - A thread killed inside `set` or `update` keeps the lock forever.
-- The memory grows with the value and is not given back when the value gets smaller.
+- The memory grows with the value and is not given back when the value gets smaller (a `SharedArrayBuffer` cannot shrink).
 
 ## License
 

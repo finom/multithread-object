@@ -146,13 +146,13 @@ const panel = (x, y, w, h, title, all, maxBytes, maxMs) => {
   out += text(x + w + 10, mine.at(-1)[1] + 5, ms(a), { size: 15, weight: 700, fill: C.mark });
   out += text(x + w + 10, other.at(-1)[1] + 5, ms(b), { size: 15, weight: 700, fill: OTHER });
   const verdict = a > b ? `${(a / b).toFixed(1)}× slower` : `${(b / a).toFixed(1)}× faster`;
-  out += text(x + w, y - 22, `at ${kb(maxBytes)}: ${verdict}`, { size: 13, fill: C.dim, anchor: 'end' });
+  out += text(x + w, y - 22, verdict, { size: 13, fill: C.dim, anchor: 'end' });
   return out;
 };
 
 const chart = (() => {
   const CW = 1040;
-  const CH = 850;
+  const CH = 1200;
   const node = `Node ${bench.node.version.replace('v', '').split('.')[0]}`;
   const chrome = `Chrome ${bench.browser.version}`;
   return (
@@ -172,6 +172,8 @@ const chart = (() => {
     panel(625, 200, 320, 230, `${chrome}, to 10 KB`, bench.browser.sizes, 10_000, 0.1) +
     panel(105, 550, 320, 230, `${node}, to 1 MB`, bench.node.sizes, 1_000_000, 10) +
     panel(625, 550, 320, 230, `${chrome}, to 1 MB`, bench.browser.sizes, 1_000_000, 10) +
+    panel(105, 900, 320, 230, `${node}, to 100 MB`, bench.node.sizes, 100_000_000, 1200) +
+    panel(625, 900, 320, 230, `${chrome}, to 100 MB`, bench.browser.sizes, 100_000_000, 1200) +
     '</svg>\n'
   );
 })();

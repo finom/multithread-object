@@ -19,7 +19,7 @@ results.node.sizes = await measure({ createShared, attachShared, send });
 await worker.terminate();
 console.log('node', results.node.sizes);
 
-const page = await runInChrome('/bench/browser/main.js', 300);
+const page = await runInChrome('/bench/browser/main.js', 900);
 if (!page) throw new Error('The benchmark page sent no report');
 results.browser = { version: page.agent.match(/Chrome\/(\d+)/)?.[1] ?? page.agent, sizes: page.sizes };
 console.log('browser', results.browser);
