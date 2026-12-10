@@ -4,29 +4,27 @@
 
 One JSON object that every thread reads and changes.
 
-**Experimental, with little practical use.**
+An experimental library that lets threads share one JSON object. It makes the code significantly simpler: threads stop sending an object back and forth, they all read and change the same one.
 
-It makes the code significantly simpler: threads stop sending an object back and forth, they all read and change the same one.
-
-The price is speed. The time grows in a straight line with the size of the object, same as with `postMessage`, but about 1.5 times steeper. For small objects, up to a few KB, the difference is too small to matter.
-
-If your object is small, or that price is fine for your work, you get significantly simpler code.
+For small objects it is as fast as `postMessage`. As the object grows, the time grows in a straight line, same as with `postMessage`, about 1.5 times steeper.
 
 ![With postMessage every thread has its own copy of the object. With multithread-object every thread reads and changes the same one.](images/one-object.svg)
 
 ```ts
+type State = { count: number };
+
 // main thread
-const shared = createShared({ count: 0 });
+const shared = createShared<State>({ count: 0 });
 worker.postMessage(shared.buffer); // once
 
 // worker
-const shared = attachShared(buffer);
+const shared = attachShared<State>(buffer);
 shared.update((data) => {
-  data.count += 1;
+  data.count += 1; // data is State
 });
 
 // any thread, any time
-shared.get(); // { count: 1 }
+shared.get(); // { count: 1 }, typed as read-only State
 ```
 
 Works in Node and in browsers and has no dependencies.
@@ -37,11 +35,11 @@ npm install multithread-object
 
 ## API
 
-- `createShared(value, { maxBytes })`: a JSON value in shared memory. `maxBytes` is its top size, 16 MiB by default.
-- `attachShared(buffer)`: the same value in another thread.
-- `get()`: the current value, frozen. Takes no lock.
-- `set(value)`: replaces it.
-- `update(change)`: changes it while no other thread can. Change `data` in place or return a new value.
+- `createShared<T>(value, { maxBytes })`: a JSON value in shared memory. `maxBytes` is its top size, 16 MiB by default.
+- `attachShared<T>(buffer)`: the same value in another thread.
+- `get(): DeepReadonly<T>`: the current value, frozen. Takes no lock.
+- `set(value: T)`: replaces it.
+- `update(change: (data: T) => T | void)`: changes it while no other thread can. Change `data` in place or return a new value.
 - `updateAsync(change)`: the same without blocking the thread.
 - `version`: grows by one with every change.
 
@@ -103,7 +101,7 @@ function unlock() {
 The sequence number is odd while the bytes are being written. When the value does not fit, the buffer grows first.
 
 ```ts
-function write(value) {
+function write(value: unknown) {
   const json = new TextEncoder().encode(JSON.stringify(value));
   if (16 + json.length > buffer.byteLength) buffer.grow(16 + json.length);
   Atomics.add(cells, SEQUENCE, 1); // odd: a write is going on
@@ -118,7 +116,7 @@ function write(value) {
 A read takes no lock. It copies the bytes and checks the sequence number before and after. If a write got in the way, it copies again.
 
 ```ts
-function read() {
+function read<T>(): T {
   for (;;) {
     const before = Atomics.load(cells, SEQUENCE);
     const copy = bytes.slice(0, Atomics.load(cells, LENGTH));
@@ -131,9 +129,9 @@ function read() {
 ### An update
 
 ```ts
-function update(change) {
+function update<T>(change: (data: T) => void) {
   lock();
-  const data = read();
+  const data = read<T>();
   change(data);
   write(data);
   unlock();

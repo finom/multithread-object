@@ -51,11 +51,16 @@ export const measure = async ({ createShared, attachShared, send }) => {
         reader.get();
       }) - update;
     const cachedRead = time(() => reader.get());
-    const rounds = Math.max(50, Math.min(5000, Math.round(20_000_000 / bytes / 10)));
+    // the median of several batches, so one slow batch does not bend the line
+    const rounds = Math.max(20, Math.min(2000, Math.round(1_000_000 / bytes)));
     for (let i = 0; i < 30; i += 1) await send(value);
-    const started = performance.now();
-    for (let i = 0; i < rounds; i += 1) await send(value);
-    const postMessage = ((performance.now() - started) / rounds) * 1000;
+    const batches = [];
+    for (let batch = 0; batch < 9; batch += 1) {
+      const started = performance.now();
+      for (let i = 0; i < rounds; i += 1) await send(value);
+      batches.push(((performance.now() - started) / rounds) * 1000);
+    }
+    const postMessage = batches.sort((a, b) => a - b)[4];
     sizes.push({ bytes: shared.byteLength, update, freshRead, cachedRead, postMessage });
   }
   return sizes;

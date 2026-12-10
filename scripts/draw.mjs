@@ -84,19 +84,23 @@ const ms = (micro) => {
   return `${value >= 10 ? value.toFixed(0) : value >= 1 ? value.toFixed(1) : value.toPrecision(value < 0.01 ? 1 : 2)} ms`;
 };
 
-/** A smooth line through the points (Catmull-Rom, as cubic curves). */
+/** A smooth line through the points that never swings past them (monotone cubic curves). */
 const smooth = (points) => {
+  const n = points.length;
+  const slope = [];
+  for (let i = 0; i < n - 1; i += 1) slope.push((points[i + 1][1] - points[i][1]) / (points[i + 1][0] - points[i][0]));
+  const tangent = points.map((_, i) => {
+    if (i === 0) return slope[0];
+    if (i === n - 1) return slope[n - 2];
+    if (slope[i - 1] * slope[i] <= 0) return 0;
+    return (2 * slope[i - 1] * slope[i]) / (slope[i - 1] + slope[i]);
+  });
   let d = `M${points[0][0].toFixed(1)} ${points[0][1].toFixed(1)}`;
-  for (let i = 0; i < points.length - 1; i += 1) {
-    const [p0, p1, p2, p3] = [
-      points[Math.max(0, i - 1)],
-      points[i],
-      points[i + 1],
-      points[Math.min(points.length - 1, i + 2)],
-    ];
-    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
-    const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
-    d += ` C${c1[0].toFixed(1)} ${c1[1].toFixed(1)} ${c2[0].toFixed(1)} ${c2[1].toFixed(1)} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`;
+  for (let i = 0; i < n - 1; i += 1) {
+    const [x1, y1] = points[i];
+    const [x2, y2] = points[i + 1];
+    const third = (x2 - x1) / 3;
+    d += ` C${(x1 + third).toFixed(1)} ${(y1 + tangent[i] * third).toFixed(1)} ${(x2 - third).toFixed(1)} ${(y2 - tangent[i + 1] * third).toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}`;
   }
   return d;
 };
@@ -110,7 +114,7 @@ const panel = (x, y, w, h, title, all, maxBytes, maxMs) => {
   const sizes = all.filter((size) => size.bytes <= maxBytes * 1.02);
   const px = (bytes) => x + (bytes / maxBytes) * w;
   const py = (micro) => y + h - (micro / 1000 / maxMs) * h;
-  let out = text(x, y - 22, title, { size: 18, weight: 700 });
+  let out = text(x, y - 22, title, { size: 17, weight: 700 });
   for (let i = 0; i <= 4; i += 1) {
     const tick = (maxMs / 4) * i;
     out += `<line x1="${x}" y1="${py(tick * 1000)}" x2="${x + w}" y2="${py(tick * 1000)}" stroke="${C.line}" stroke-width="1" opacity="0.6"/>`;
@@ -135,7 +139,7 @@ const panel = (x, y, w, h, title, all, maxBytes, maxMs) => {
   out += text(x + w + 10, mine.at(-1)[1] + 5, ms(a), { size: 15, weight: 700, fill: C.mark });
   out += text(x + w + 10, other.at(-1)[1] + 5, ms(b), { size: 15, weight: 700, fill: OTHER });
   const verdict = a > b ? `${(a / b).toFixed(1)}× slower` : `${(b / a).toFixed(1)}× faster`;
-  out += text(x + w, y - 22, `at ${kb(maxBytes)}: ${verdict}`, { size: 14, fill: C.dim, anchor: 'end' });
+  out += text(x + w, y - 22, `at ${kb(maxBytes)}: ${verdict}`, { size: 13, fill: C.dim, anchor: 'end' });
   return out;
 };
 
