@@ -102,22 +102,22 @@ const smooth = (points) => {
 };
 
 const X_TICKS = [
-  [100, '100 B'],
-  [1000, '1 KB'],
-  [10_000, '10 KB'],
-  [100_000, '100 KB'],
+  [0, '0'],
+  [250_000, '250 KB'],
+  [500_000, '500 KB'],
+  [750_000, '750 KB'],
   [1_000_000, '1 MB'],
 ];
-const Y_TICKS = [1, 10, 100, 1000, 10_000]; // microseconds
+const Y_TICKS = [0, 2, 4, 6, 8, 10]; // milliseconds
 
-/** One panel: time against JSON size for this library and for postMessage, both axes logarithmic. */
+/** One panel: time against JSON size for this library and for postMessage. */
 const panel = (x, y, w, h, title, sizes) => {
-  const px = (bytes) => x + ((Math.log10(bytes) - 2) / 4) * w;
-  const py = (micro) => y + h - (Math.log10(micro) / 4) * h;
+  const px = (bytes) => x + (bytes / 1_000_000) * w;
+  const py = (micro) => y + h - (micro / 10_000) * h;
   let out = text(x, y - 26, title, { size: 20, weight: 700 });
   for (const tick of Y_TICKS) {
-    out += `<line x1="${x}" y1="${py(tick)}" x2="${x + w}" y2="${py(tick)}" stroke="${C.line}" stroke-width="1" opacity="0.6"/>`;
-    out += text(x - 10, py(tick) + 5, `${tick / 1000} ms`, { size: 13, fill: C.dim, anchor: 'end' });
+    out += `<line x1="${x}" y1="${py(tick * 1000)}" x2="${x + w}" y2="${py(tick * 1000)}" stroke="${C.line}" stroke-width="1" opacity="0.6"/>`;
+    out += text(x - 10, py(tick * 1000) + 5, `${tick} ms`, { size: 13, fill: C.dim, anchor: 'end' });
   }
   for (const [bytes, label] of X_TICKS)
     out += text(px(bytes), y + h + 24, label, { size: 13, fill: C.dim, anchor: 'middle' });
@@ -125,20 +125,13 @@ const panel = (x, y, w, h, title, sizes) => {
   const other = sizes.map((size) => [px(size.bytes), py(size.postMessage)]);
   out += `<path d="${smooth(other)}" fill="none" stroke="${C.dim}" stroke-width="2.5" stroke-linecap="round"/>`;
   out += `<path d="${smooth(mine)}" fill="none" stroke="${C.mark}" stroke-width="3" stroke-linecap="round"/>`;
-  const first = sizes[0];
   const last = sizes.at(-1);
-  out += text(mine[0][0] + 10, mine[0][1] + 22, ms(first.update + first.freshRead), {
+  out += text(x + w + 10, mine.at(-1)[1] + 5, ms(last.update + last.freshRead), {
     size: 15,
     weight: 700,
     fill: C.mark,
   });
-  out += text(other[0][0] + 10, other[0][1] - 12, ms(first.postMessage), { size: 15, fill: C.dim });
-  out += text(x + w + 10, mine.at(-1)[1] + 1, ms(last.update + last.freshRead), {
-    size: 15,
-    weight: 700,
-    fill: C.mark,
-  });
-  out += text(x + w + 10, other.at(-1)[1] + 15, ms(last.postMessage), { size: 15, fill: C.dim });
+  out += text(x + w + 10, other.at(-1)[1] + 5, ms(last.postMessage), { size: 15, fill: C.dim });
   return out;
 };
 
