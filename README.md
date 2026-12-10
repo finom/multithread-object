@@ -2,11 +2,9 @@
 
 [![CI](https://github.com/finom/multithread-object/actions/workflows/ci.yml/badge.svg)](https://github.com/finom/multithread-object/actions/workflows/ci.yml) [![npm version](https://img.shields.io/npm/v/multithread-object.svg?color=brightgreen)](https://www.npmjs.com/package/multithread-object) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/finom/multithread-object/badge)](https://scorecard.dev/viewer/?uri=github.com/finom/multithread-object)
 
-One JSON object that every thread reads and changes.
+An experimental library that lets every thread read and change one JSON object. The code gets significantly simpler, because threads stop sending the object back and forth.
 
-An experimental library that lets threads share one JSON object. It makes the code significantly simpler: threads stop sending an object back and forth, they all read and change the same one.
-
-For small objects it is as fast as `postMessage`. As the object grows, the time grows in a straight line, same as with `postMessage`, about 1.5 times steeper.
+For small objects it is as fast as `postMessage`. The time grows in a straight line with the size of the object, as it does with `postMessage`, about 1.5 times steeper.
 
 ![With postMessage every thread has its own copy of the object. With multithread-object every thread reads and changes the same one.](images/one-object.svg)
 
@@ -62,7 +60,7 @@ In workers use `update()`. On the page's main thread use `updateAsync()`: a brow
 
 ## How it works
 
-The snippets are cut down to the idea. The real code is in [src/index.ts](src/index.ts).
+A simplified version of [src/index.ts](src/index.ts).
 
 ### The buffer
 
@@ -143,7 +141,7 @@ function update<T>(change: (data: T) => void) {
 - JSON only: a `Date` comes back as text; `undefined` and functions are dropped.
 - What `get()` returns is frozen. To change the value, use `set` or `update`.
 - A thread killed inside `set` or `update` keeps the lock forever.
-- The memory only grows. A smaller value does not give it back.
+- The memory grows with the value and is not given back when the value gets smaller.
 
 ## License
 
