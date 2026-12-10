@@ -30,7 +30,7 @@ export interface SharedOptions {
 export interface Shared<T> {
   /** Send this to another thread and pass it to `attachShared` there. */
   readonly buffer: SharedArrayBuffer;
-  /** The current value. Never waits. Treat the result as read-only: change the value with `set` or `update`. */
+  /** The current value. Takes no lock. Treat the result as read-only: change the value with `set` or `update`. */
   get(): T;
   /** Replaces the value. */
   set(value: T): void;
@@ -38,10 +38,12 @@ export interface Shared<T> {
    * Changes the value while no other thread can. Change `data` in place or return a new value.
    * Waits for the lock by blocking the thread, which a browser forbids on its main thread: use `updateAsync` there.
    */
-  update(change: (data: T) => T | undefined): void;
+  // biome-ignore lint/suspicious/noConfusingVoidType: a change that returns nothing is the usual one
+  update(change: (data: T) => T | void): void;
   /** The same as `update`, but waits for the lock without blocking the thread. `change` may be async. */
-  updateAsync(change: (data: T) => T | undefined | Promise<T | undefined> | Promise<void>): Promise<void>;
-  /** Grows by one with every change, in every thread. */
+  // biome-ignore lint/suspicious/noConfusingVoidType: a change that returns nothing is the usual one
+  updateAsync(change: (data: T) => T | void | Promise<T | void>): Promise<void>;
+  /** Grows by one with every change, in every thread. Starts again from 0 after 2,147,483,647. */
   readonly version: number;
   /** The size of the stored JSON in bytes. */
   readonly byteLength: number;
@@ -58,6 +60,12 @@ const encode = (value: unknown): Uint8Array => {
 
 const wholeCells = (bytes: number) => Math.ceil(bytes / 4) * 4;
 
+// Buffers whose lock this thread holds now. A second set or update on one of them would wait for itself.
+const held = new WeakSet<SharedArrayBuffer>();
+// How many updateAsync calls of this thread wait for a lock. A wake-up may go to one of them while the thread
+// sleeps in update(), where it cannot run; so with any of them waiting, update() wakes up by itself to look.
+let asyncWaiters = 0;
+
 const isShared = (value: unknown): value is SharedArrayBuffer =>
   Object.prototype.toString.call(value) === '[object SharedArrayBuffer]';
 
@@ -70,8 +78,6 @@ const attach = <T>(buffer: SharedArrayBuffer): Shared<T> => {
   let cache: T;
   let cachedAt = -1;
   let cached = false;
-  // True while this thread holds the lock.
-  let holding = false;
   // A browser's main thread may not block; found out on the first try.
   let mayBlock = true;
 
@@ -92,7 +98,9 @@ const attach = <T>(buffer: SharedArrayBuffer): Shared<T> => {
         continue;
       }
       const copy = bytes.slice(0, Atomics.load(header, LENGTH));
-      if (Atomics.load(header, SEQUENCE) !== before) continue;
+      // The copy above is a plain read. This check is a write as far as the processor is concerned, so it
+      // cannot be moved before the copy.
+      if (Atomics.compareExchange(header, SEQUENCE, before, before) !== before) continue;
       cache = JSON.parse(decoder.decode(copy));
       cachedAt = before;
       cached = true;
@@ -107,6 +115,7 @@ const attach = <T>(buffer: SharedArrayBuffer): Shared<T> => {
     let same = encoded.length === length;
     for (let i = 0; same && i < length; i += 1) same = bytes[i] === encoded[i];
     if (same) return;
+    cached = false;
 
     const needed = HEADER_BYTES + encoded.length;
     if (needed > buffer.byteLength) {
@@ -124,25 +133,25 @@ const attach = <T>(buffer: SharedArrayBuffer): Shared<T> => {
     Atomics.store(header, LENGTH, encoded.length);
     Atomics.add(header, SEQUENCE, 1);
     Atomics.notify(header, SEQUENCE);
-    // The value given may hold things JSON changes (a Date, undefined), so the next read parses what was stored.
-    cached = false;
   };
 
   const unlock = (): void => {
-    holding = false;
+    held.delete(buffer);
     if (Atomics.exchange(header, LOCK, FREE) === CONTENDED) Atomics.notify(header, LOCK, 1);
   };
 
   const lock = (): void => {
-    if (holding) {
-      throw new Error('shared-object: update() inside another update of the same object would wait forever');
+    if (held.has(buffer)) {
+      throw new Error(
+        'shared-object: this thread is in the middle of a change of this object; set() or update() now would wait forever'
+      );
     }
     let state = Atomics.compareExchange(header, LOCK, FREE, TAKEN);
     if (state !== FREE) {
       if (state !== CONTENDED) state = Atomics.exchange(header, LOCK, CONTENDED);
       while (state !== FREE) {
         try {
-          Atomics.wait(header, LOCK, CONTENDED);
+          Atomics.wait(header, LOCK, CONTENDED, asyncWaiters > 0 ? 1 : Infinity);
         } catch {
           throw new Error(
             'shared-object: another thread holds the lock and this thread may not block; use updateAsync() here'
@@ -151,7 +160,7 @@ const attach = <T>(buffer: SharedArrayBuffer): Shared<T> => {
         state = Atomics.exchange(header, LOCK, CONTENDED);
       }
     }
-    holding = true;
+    held.add(buffer);
   };
 
   const lockAsync = async (): Promise<void> => {
@@ -164,9 +173,11 @@ const attach = <T>(buffer: SharedArrayBuffer): Shared<T> => {
           if (waiting.async) {
             // Node does not count a waitAsync as work to stay alive for, so a timer stands in for it.
             const alive = setTimeout(() => undefined, 2 ** 31 - 1);
+            asyncWaiters += 1;
             try {
               await waiting.value;
             } finally {
+              asyncWaiters -= 1;
               clearTimeout(alive);
             }
           }
@@ -177,7 +188,7 @@ const attach = <T>(buffer: SharedArrayBuffer): Shared<T> => {
         state = Atomics.exchange(header, LOCK, CONTENDED);
       }
     }
-    holding = true;
+    held.add(buffer);
   };
 
   const get = (): T => {
@@ -185,16 +196,19 @@ const attach = <T>(buffer: SharedArrayBuffer): Shared<T> => {
     return cache;
   };
 
+  /** The parsed value for a change to work on. It leaves the cache, so no read sees it half-changed. */
+  const take = (): T => {
+    refresh();
+    cached = false;
+    return cache;
+  };
+
   const update: Shared<T>['update'] = (change) => {
     lock();
     try {
-      refresh();
-      const result = change(cache);
-      write(result === undefined ? cache : result);
-    } catch (error) {
-      // `change` may have altered the parsed value before it failed.
-      cached = false;
-      throw error;
+      const data = take();
+      const result = change(data) as T | undefined;
+      write(result === undefined ? data : result);
     } finally {
       unlock();
     }
@@ -203,12 +217,9 @@ const attach = <T>(buffer: SharedArrayBuffer): Shared<T> => {
   const updateAsync: Shared<T>['updateAsync'] = async (change) => {
     await lockAsync();
     try {
-      refresh();
-      const result = (await change(cache)) as T | undefined;
-      write(result === undefined ? cache : result);
-    } catch (error) {
-      cached = false;
-      throw error;
+      const data = take();
+      const result = (await change(data)) as T | undefined;
+      write(result === undefined ? data : result);
     } finally {
       unlock();
     }

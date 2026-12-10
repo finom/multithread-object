@@ -165,3 +165,31 @@ test('a thread that may not block reads freely, is told to use updateAsync, and 
   assert.deepEqual(report.after, { count: 8 });
   assert.deepEqual(shared.get(), { count: 9 });
 });
+
+test('a thread with an updateAsync waiting can still call update: nobody sleeps through the wake-up', async () => {
+  const shared = createShared({ count: 0 });
+  const worker = new Worker(file, { workerData: { job: 'holdFor', ms: 200, buffer: shared.buffer } });
+  await new Promise<void>((resolve) => worker.on('message', (message) => message === 'holding' && resolve()));
+
+  // both wait for the worker; the wake-up goes to the first, which cannot run while the second blocks the thread
+  const later = shared.updateAsync((data) => {
+    data.count += 100;
+  });
+  shared.update((data) => {
+    data.count += 10;
+  });
+  await later;
+  assert.deepEqual(shared.get(), { count: 110 });
+});
+
+test('threads that mix update and updateAsync all finish', async () => {
+  const shared = createShared({ count: 0 });
+  const { start, open } = gate();
+  const workers = Array.from({ length: 4 }, (_, id) =>
+    run({ job: 'countMixed', buffer: shared.buffer, id, rounds: 400, start })
+  );
+  await sleep(200);
+  open();
+  await Promise.all(workers);
+  assert.equal(shared.get().count, 4 * 400 * 2);
+});

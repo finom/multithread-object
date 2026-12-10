@@ -21,6 +21,23 @@ if (job === 'count') {
       data.count += 1;
     });
   }
+} else if (job === 'countMixed') {
+  // Each round starts an updateAsync and, without waiting for it, a plain update.
+  const add = (data) => {
+    data.count += 1;
+  };
+  for (let i = 0; i < rounds; i += 1) {
+    const later = shared.updateAsync(add);
+    try {
+      // goes through when the updateAsync is still waiting for another thread
+      shared.update(add);
+    } catch {
+      // the updateAsync got the lock at once, so this thread holds it: let it finish first
+      await later;
+      shared.update(add);
+    }
+    await later;
+  }
 } else if (job === 'countPolling') {
   // An engine without Atomics.waitAsync
   delete Atomics.waitAsync;
@@ -59,6 +76,12 @@ if (job === 'count') {
   // with the lock free, the plain update works too
   shared.update((data) => ({ count: data.count + 1 }));
   parentPort.postMessage(report);
+} else if (job === 'holdFor') {
+  // Takes the lock and lets go by itself after a while.
+  shared.update(() => {
+    parentPort.postMessage('holding');
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, workerData.ms);
+  });
 } else if (job === 'hold') {
   // Takes the lock and keeps it until told to let go.
   shared.update(() => {

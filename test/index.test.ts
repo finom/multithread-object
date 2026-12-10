@@ -172,7 +172,7 @@ test('update inside update of the same object is an error, not a freeze', () => 
       shared.update(() => {
         shared.set({ count: 2 });
       }),
-    /inside another update/
+    /in the middle of a change/
   );
   assert.deepEqual(shared.get(), { count: 1 });
   // reading inside is fine
@@ -208,7 +208,7 @@ test('updateAsync changes the value, waits its turn and takes async changes', as
 test('update is refused while an updateAsync of the same thread holds the lock', async () => {
   const shared = createShared({ count: 0 });
   await shared.updateAsync(async (data) => {
-    assert.throws(() => shared.set({ count: 5 }), /inside another update/);
+    assert.throws(() => shared.set({ count: 5 }), /in the middle of a change/);
     data.count = 1;
   });
   assert.deepEqual(shared.get(), { count: 1 });
@@ -231,4 +231,80 @@ test('without SharedArrayBuffer the error says why', () => {
   } finally {
     globalThis.SharedArrayBuffer = Real;
   }
+});
+
+test('a change works on its own copy: what it does to the data and then drops never shows up', () => {
+  const first = createShared<Record<string, unknown>>({ count: 1, other: false });
+  const second = attachShared<Record<string, unknown>>(first.buffer);
+  // changes the data in place, then returns a value equal to the stored one
+  first.update((data) => {
+    data.count = 99;
+    return { count: 1, other: false };
+  });
+  assert.deepEqual(first.get(), { count: 1, other: false });
+  first.update((data) => {
+    data.other = true;
+  });
+  assert.deepEqual(second.get(), { count: 1, other: true });
+  assert.deepEqual(first.get(), { count: 1, other: true });
+
+  // a Date that reads the same as the stored text does not stay in this handle
+  const dated = createShared<Record<string, unknown>>({ at: '1970-01-01T00:00:00.000Z' });
+  dated.update((data) => {
+    data.at = new Date(0);
+    data.extra = undefined;
+  });
+  assert.equal(dated.get().at, '1970-01-01T00:00:00.000Z');
+  assert.equal('extra' in dated.get(), false);
+  assert.equal(dated.version, 0);
+});
+
+test('a second handle of the same thread cannot walk into the lock either', async () => {
+  const first = createShared({ count: 1 });
+  const second = attachShared<{ count: number }>(first.buffer);
+  assert.throws(
+    () =>
+      first.update(() => {
+        second.set({ count: 2 });
+      }),
+    /in the middle of a change/
+  );
+  await first.updateAsync(async () => {
+    assert.throws(() => second.update(() => ({ count: 3 })), /in the middle of a change/);
+  });
+  assert.deepEqual(second.get(), { count: 1 });
+  second.set({ count: 4 });
+  assert.deepEqual(first.get(), { count: 4 });
+});
+
+test('while an updateAsync is in the middle of its change, reads give the stored value', async () => {
+  const shared = createShared({ count: 1 });
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const changing = shared.updateAsync(async (data) => {
+    data.count = 50;
+    await gate;
+    throw new Error('no');
+  });
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.deepEqual(shared.get(), { count: 1 });
+  release();
+  await assert.rejects(changing, /no/);
+  assert.deepEqual(shared.get(), { count: 1 });
+});
+
+test('a named function that returns nothing is a valid change', async () => {
+  const shared = createShared({ count: 1 });
+  function add(data: { count: number }): void {
+    data.count += 1;
+  }
+  async function addLater(data: { count: number }): Promise<void> {
+    data.count += 1;
+  }
+  shared.update(add);
+  await shared.updateAsync(add);
+  await shared.updateAsync(addLater);
+  assert.deepEqual(shared.get(), { count: 4 });
 });
