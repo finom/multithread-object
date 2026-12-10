@@ -101,46 +101,52 @@ const smooth = (points) => {
   return d;
 };
 
-const X_TICKS = [
-  [0, '0'],
-  [250_000, '250 KB'],
-  [500_000, '500 KB'],
-  [750_000, '750 KB'],
-  [1_000_000, '1 MB'],
-];
-const Y_TICKS = [0, 2, 4, 6, 8, 10]; // milliseconds
+const OTHER = '#e0913a'; // postMessage in the chart: a colour of its own, as strong as ours
 
-/** One panel: time against JSON size for this library and for postMessage. */
-const panel = (x, y, w, h, title, sizes) => {
-  const px = (bytes) => x + (bytes / 1_000_000) * w;
-  const py = (micro) => y + h - (micro / 10_000) * h;
-  let out = text(x, y - 26, title, { size: 20, weight: 700 });
-  for (const tick of Y_TICKS) {
+const kb = (bytes) => (bytes === 0 ? '0' : bytes >= 1_000_000 ? `${bytes / 1_000_000} MB` : `${bytes / 1000} KB`);
+
+/** One panel: time against JSON size, up to `maxBytes` and `maxMs`, for this library and for postMessage. */
+const panel = (x, y, w, h, title, all, maxBytes, maxMs) => {
+  const sizes = all.filter((size) => size.bytes <= maxBytes * 1.02);
+  const px = (bytes) => x + (bytes / maxBytes) * w;
+  const py = (micro) => y + h - (micro / 1000 / maxMs) * h;
+  let out = text(x, y - 22, title, { size: 18, weight: 700 });
+  for (let i = 0; i <= 4; i += 1) {
+    const tick = (maxMs / 4) * i;
     out += `<line x1="${x}" y1="${py(tick * 1000)}" x2="${x + w}" y2="${py(tick * 1000)}" stroke="${C.line}" stroke-width="1" opacity="0.6"/>`;
-    out += text(x - 10, py(tick * 1000) + 5, `${tick} ms`, { size: 13, fill: C.dim, anchor: 'end' });
+    out += text(x - 10, py(tick * 1000) + 5, `${Number(tick.toPrecision(3))} ms`, {
+      size: 13,
+      fill: C.dim,
+      anchor: 'end',
+    });
+    out += text(px((maxBytes / 4) * i), y + h + 24, kb((maxBytes / 4) * i), {
+      size: 13,
+      fill: C.dim,
+      anchor: 'middle',
+    });
   }
-  for (const [bytes, label] of X_TICKS)
-    out += text(px(bytes), y + h + 24, label, { size: 13, fill: C.dim, anchor: 'middle' });
   const mine = sizes.map((size) => [px(size.bytes), py(size.update + size.freshRead)]);
   const other = sizes.map((size) => [px(size.bytes), py(size.postMessage)]);
-  out += `<path d="${smooth(other)}" fill="none" stroke="${C.dim}" stroke-width="2.5" stroke-linecap="round"/>`;
+  out += `<path d="${smooth(other)}" fill="none" stroke="${OTHER}" stroke-width="3" stroke-linecap="round"/>`;
   out += `<path d="${smooth(mine)}" fill="none" stroke="${C.mark}" stroke-width="3" stroke-linecap="round"/>`;
   const last = sizes.at(-1);
-  out += text(x + w + 10, mine.at(-1)[1] + 5, ms(last.update + last.freshRead), {
-    size: 15,
-    weight: 700,
-    fill: C.mark,
-  });
-  out += text(x + w + 10, other.at(-1)[1] + 5, ms(last.postMessage), { size: 15, fill: C.dim });
+  const a = last.update + last.freshRead;
+  const b = last.postMessage;
+  out += text(x + w + 10, mine.at(-1)[1] + 5, ms(a), { size: 15, weight: 700, fill: C.mark });
+  out += text(x + w + 10, other.at(-1)[1] + 5, ms(b), { size: 15, weight: 700, fill: OTHER });
+  const verdict = a > b ? `${(a / b).toFixed(1)}× slower` : `${(b / a).toFixed(1)}× faster`;
+  out += text(x + w, y - 22, `at ${kb(maxBytes)}: ${verdict}`, { size: 14, fill: C.dim, anchor: 'end' });
   return out;
 };
 
 const chart = (() => {
   const CW = 1040;
-  const CH = 540;
+  const CH = 850;
+  const node = `Node ${bench.node.version.replace('v', '').split('.')[0]}`;
+  const chrome = `Chrome ${bench.browser.version}`;
   return (
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${CW} ${CH}" width="${CW}" height="${CH}" role="img" aria-label="Time for one change to reach another thread, by JSON size, in Node and in Chrome: multithread-object against one postMessage.">` +
-    `<title>Time for one change to reach another thread, by JSON size, in Node and in Chrome: multithread-object against one postMessage.</title>` +
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${CW} ${CH}" width="${CW}" height="${CH}" role="img" aria-label="Time for one change to reach another thread, by JSON size, in Node and in Chrome: multithread-object against one postMessage. Faster for small objects, slower for big ones.">` +
+    `<title>Time for one change to reach another thread, by JSON size, in Node and in Chrome: multithread-object against one postMessage. Faster for small objects, slower for big ones.</title>` +
     box(0, 0, CW, CH, { fill: C.surface, r: 20 }) +
     text(40, 56, 'How speed depends on size', { size: 24, weight: 700 }) +
     text(40, 86, `Time for one change to reach another thread, by size of the JSON. ${bench.cpu}.`, {
@@ -149,10 +155,12 @@ const chart = (() => {
     }) +
     `<line x1="40" y1="116" x2="68" y2="116" stroke="${C.mark}" stroke-width="3" stroke-linecap="round"/>` +
     text(78, 121, 'multithread-object', { size: 15 }) +
-    `<line x1="240" y1="116" x2="268" y2="116" stroke="${C.dim}" stroke-width="2.5" stroke-linecap="round"/>` +
+    `<line x1="240" y1="116" x2="268" y2="116" stroke="${OTHER}" stroke-width="3" stroke-linecap="round"/>` +
     text(278, 121, 'postMessage', { size: 15 }) +
-    panel(105, 200, 355, 280, `Node ${bench.node.version.replace('v', '').split('.')[0]}`, bench.node.sizes) +
-    panel(600, 200, 355, 280, `Chrome ${bench.browser.version}`, bench.browser.sizes) +
+    panel(105, 200, 320, 230, `${node}, to 10 KB`, bench.node.sizes, 10_000, 0.1) +
+    panel(625, 200, 320, 230, `${chrome}, to 10 KB`, bench.browser.sizes, 10_000, 0.1) +
+    panel(105, 550, 320, 230, `${node}, to 1 MB`, bench.node.sizes, 1_000_000, 10) +
+    panel(625, 550, 320, 230, `${chrome}, to 1 MB`, bench.browser.sizes, 1_000_000, 10) +
     '</svg>\n'
   );
 })();

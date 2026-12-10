@@ -1,6 +1,6 @@
 // The measurements, the same code for Node and for a browser.
 
-export const SIZES = [100, 300, 1000, 3000, 10_000, 30_000, 100_000, 300_000, 1_000_000];
+export const SIZES = [100, 300, 1000, 2000, 3000, 5000, 7000, 10_000, 30_000, 100_000, 300_000, 600_000, 1_000_000];
 
 /** An object whose JSON is about `bytes` long: a list of small records, like rows of a table. */
 const sample = (bytes) => {

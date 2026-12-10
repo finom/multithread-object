@@ -50,9 +50,9 @@ In workers use `update()`. On the page's main thread use `updateAsync()`: a brow
 
 ## Speed
 
-![Time for one change to reach another thread, by JSON size, in Node and in Chrome. At 1 MB this library takes about 1.5 times as long as one postMessage.](images/speed.svg)
+![Time for one change to reach another thread, by JSON size, in Node and in Chrome: this library against one postMessage. About the same up to 10 KB, about 1.5 times slower at 1 MB.](images/speed.svg)
 
-Every change rewrites the whole JSON, so the time grows with the size. Below about 5 KB it is faster than one `postMessage` (150 bytes: 0.003 ms against 0.011 ms), above that slower. Reading a value that did not change costs 0.00001 ms at any size.
+For objects above a few KB this is slower than `postMessage`, about 1.5 times at 1 MB: every change rewrites the whole JSON, and every thread parses it again. Below that the two are close, and tiny objects are faster (150 bytes: 0.003 ms against 0.010 ms). Reading a value that did not change costs 0.00001 ms at any size.
 
 `npm run bench` measures both on your computer.
 
