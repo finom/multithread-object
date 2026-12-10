@@ -21,114 +21,76 @@ shared.update((data) => {
 shared.get(); // { count: 1 }
 ```
 
-Works in Node and in browsers. No dependencies.
-
-## Install
+Node and browsers. No dependencies.
 
 ```bash
 npm install shared-object
 ```
 
-## Use
+## API
 
-```ts
-import { attachShared, createShared } from 'shared-object';
-```
-
-- `createShared(value, { maxBytes })` puts a JSON value into shared memory. `maxBytes` is the most it may ever take, 16 MiB by default. The memory grows with the value.
-- `attachShared(buffer)` opens the same value in another thread.
-- `get()` gives the current value. It takes no lock.
-- `set(value)` replaces it.
-- `update(change)` changes it while no other thread can. Change `data` in place or return a new value.
-- `updateAsync(change)` does the same without blocking the thread. `change` may be async.
-- `version` grows by one with every change. `byteLength` is the size of the stored JSON.
+- `createShared(value, { maxBytes })`: a JSON value in shared memory. `maxBytes` is its top size, 16 MiB by default.
+- `attachShared(buffer)`: the same value in another thread.
+- `get()`: the current value. Takes no lock.
+- `set(value)`: replaces it.
+- `update(change)`: changes it while no other thread can. Change `data` in place or return a new value.
+- `updateAsync(change)`: the same without blocking the thread.
+- `version`: grows by one with every change.
 
 ## In a browser
 
-A page gets shared memory only when the server sends two headers:
+The server must send two headers:
 
 ```
 Cross-Origin-Opener-Policy: same-origin
 Cross-Origin-Embedder-Policy: require-corp
 ```
 
-A browser forbids its main thread to sleep. There `get()` always works, and `update()` works while no worker holds the lock. If one does, `update()` throws and tells you to use `updateAsync()`, which waits without freezing the page.
+On the main thread use `updateAsync()`. `update()` throws there when a worker holds the lock.
 
-## How fast
+## Speed
 
-Node 24, Apple M4 Pro, one worker. "A change seen by another thread" is an `update` in one thread and a `get` in another. The `postMessage` column sends the same object to a worker and back with one field changed.
+One change in one thread, read in another, against `postMessage` there and back. Node 24, Apple M4 Pro.
 
-| Size of the JSON | A change seen by another thread | `postMessage` there and back | `get` when nothing changed |
-| ---------------- | ------------------------------- | ---------------------------- | -------------------------- |
-| 150 bytes        | 0.002 ms                        | 0.012 ms                     | 0.00001 ms                 |
-| 1 KB             | 0.009 ms                        | 0.032 ms                     | 0.00001 ms                 |
-| 10 KB            | 0.073 ms                        | 0.19 ms                      | 0.00001 ms                 |
-| 100 KB           | 0.72 ms                         | 1.6 ms                       | 0.00001 ms                 |
-| 1 MB             | 7.0 ms                          | 16 ms                        | 0.00001 ms                 |
-
-Every change writes the whole value as JSON, and the first read after a change parses it, so the cost grows with the size. Several threads changing one small object get through 600,000 to 800,000 updates per second in total.
-
-`npm run bench` measures it on your computer.
+| JSON size | shared-object | `postMessage` |
+| --------- | ------------- | ------------- |
+| 150 bytes | 0.002 ms      | 0.012 ms      |
+| 1 KB      | 0.009 ms      | 0.032 ms      |
+| 10 KB     | 0.073 ms      | 0.19 ms       |
+| 100 KB    | 0.72 ms       | 1.6 ms        |
+| 1 MB      | 7.0 ms        | 16 ms         |
 
 ## How it works
 
-### The buffer
-
-A normal object lives in one thread. `postMessage` gives the other thread a copy. A `SharedArrayBuffer` is different: it is a block of raw bytes that several threads see at the same time. A byte written by one thread is there for all of them.
-
-Raw bytes hold numbers, not objects, so the value is stored as JSON text. The buffer looks like this:
+A `SharedArrayBuffer` is a block of bytes that several threads see at the same time. It holds numbers, not objects, so the value is stored as JSON:
 
 | Bytes    | What is there                                        |
 | -------- | ---------------------------------------------------- |
 | 0 to 3   | the lock: 0 free, 1 taken, 2 taken and someone waits |
 | 4 to 7   | the sequence number: odd while a write is going on   |
 | 8 to 11  | the length of the JSON                               |
-| 12 to 15 | a mark that says this library made the buffer        |
+| 12 to 15 | a mark of this library                               |
 | 16 on    | the JSON as UTF-8                                    |
 
-When a value does not fit, the buffer grows (`buffer.grow()`), and every thread sees the new size.
+`Atomics` does two things with such memory. It changes one number in a single step that no other thread can get in the middle of: `Atomics.compareExchange(cells, 0, 0, 1)` means "if cell 0 holds 0, put 1 there", and of two threads that run it at once only one succeeds. And it lets a thread sleep (`Atomics.wait`) until another wakes it (`Atomics.notify`).
 
-### Atomics
+`update`:
 
-Two threads writing the same bytes at once would spoil each other's work. `Atomics` is the built-in tool against that. It does two things.
+1. Takes the lock with `Atomics.compareExchange`, or sleeps in `Atomics.wait` until it is free.
+2. Parses the JSON and runs your function on it.
+3. Makes the sequence number odd, writes the new JSON, makes the number even.
+4. Frees the lock and wakes one sleeping thread.
 
-It changes one number in shared memory as a single step that no other thread can get in the middle of. `Atomics.compareExchange(cells, 0, 0, 1)` means "if cell 0 holds 0, put 1 there, and tell me what it held". When two threads run it at the same moment, only one of them sees the 0. That thread has the lock.
+`get` takes no lock. It reads the sequence number, copies the bytes and reads the number again. If the number was odd or changed, a write got in the way, and it copies again.
 
-It also lets a thread sleep and be woken. `Atomics.wait` puts the thread to sleep on a cell, and `Atomics.notify` from another thread wakes it. `Atomics.waitAsync` is the same wait as a promise, for threads that may not sleep.
-
-### A change
-
-```ts
-shared.update((data) => {
-  data.count += 1;
-});
-```
-
-1. Take the lock with `Atomics.compareExchange`. If another thread has it, sleep in `Atomics.wait` until that thread lets go.
-2. Read the JSON and parse it.
-3. Run your function on the parsed value.
-4. Make the sequence number odd, write the new JSON, make the number even again.
-5. Free the lock and wake one sleeping thread with `Atomics.notify`.
-
-Only one thread at a time is between steps 1 and 5, so two threads adding 1 always add 2.
-
-### A read
-
-`get()` takes no lock. It reads the sequence number, copies the bytes, and reads the number again. An odd number, or two different numbers, mean a write was going on during the copy, so the copy is thrown away and made again. A read can therefore never block for the lock, which is what lets it run on a browser's main thread.
-
-The parsed value is kept until the sequence number changes, so reading an unchanged value costs almost nothing.
+When a value does not fit, the buffer grows with `buffer.grow()`.
 
 ## Limits
 
-- The value is JSON. A `Date` comes back as text, and `undefined`, functions and class instances do not survive.
-- Treat what `get()` returns as read-only. To change the value, use `set` or `update`.
-- A thread that is killed inside `set` or `update` keeps the lock, and the other threads wait for it forever. If it died in the middle of the write, reads wait too.
-- While a thread is inside its own `updateAsync`, a `set` or `update` of the same object in that thread throws: it would wait for itself. A second `updateAsync` started from inside the first never finishes, for the same reason.
-- Shared memory grows and never shrinks. An engine that cannot grow shared memory takes all of `maxBytes` at the start.
-
-## Where it comes from
-
-A 2020 experiment in the tests of [elegant-threading](https://github.com/finom/elegant-threading/blob/master/test/experiments.spec.js).
+- JSON only: a `Date` comes back as text; `undefined` and functions are dropped.
+- What `get()` returns is read-only.
+- A thread killed inside `set` or `update` keeps the lock forever.
+- Memory grows and never shrinks.
 
 ## License
 
