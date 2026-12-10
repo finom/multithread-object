@@ -46,7 +46,7 @@ Cross-Origin-Opener-Policy: same-origin
 Cross-Origin-Embedder-Policy: require-corp
 ```
 
-On the main thread use `updateAsync()`. `update()` throws there when a worker holds the lock.
+In workers use `update()`. On the page's main thread use `updateAsync()`: a browser forbids that thread to wait, so `update()` throws there when a worker holds the lock.
 
 ## Speed
 
