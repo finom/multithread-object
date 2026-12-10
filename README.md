@@ -130,7 +130,7 @@ The parsed value is kept until the sequence number changes, so reading an unchan
 
 ## Where it comes from
 
-In 2020 I tried this in a test of [elegant-threading](https://github.com/finom/elegant-threading/blob/master/test/experiments.spec.js) and left it there for two reasons. The size of the memory had to be known in advance, and I did not know what the JSON round trip would cost. Shared memory can grow since 2024, and the table above answers the second question.
+I wrote the first version in 2020, as an experiment in the tests of [elegant-threading](https://github.com/finom/elegant-threading/blob/master/test/experiments.spec.js). I dropped it because the memory size had to be picked up front, and because writing and parsing JSON on every change looked too slow. Since 2024 shared memory can grow, and the JSON turned out faster than `postMessage`.
 
 ## License
 
