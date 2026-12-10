@@ -43,7 +43,7 @@ npm install multithread-object
 
 ## In a browser
 
-The server must send two headers:
+Workers need no headers, but `SharedArrayBuffer` does. A browser gives it only to a page whose server sends these two:
 
 ```
 Cross-Origin-Opener-Policy: same-origin
