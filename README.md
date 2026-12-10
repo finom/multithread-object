@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/finom/shared-object/actions/workflows/ci.yml/badge.svg)](https://github.com/finom/shared-object/actions/workflows/ci.yml) [![npm version](https://img.shields.io/npm/v/shared-object.svg?color=brightgreen)](https://www.npmjs.com/package/shared-object) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/finom/shared-object/badge)](https://scorecard.dev/viewer/?uri=github.com/finom/shared-object)
 
-One JSON object shared between threads, without sending it.
+One JSON object that every thread reads and changes.
 
 ![With postMessage every thread has its own copy of the object. With shared-object every thread reads and changes the same one.](images/one-object.svg)
 
@@ -21,7 +21,7 @@ shared.update((data) => {
 shared.get(); // { count: 1 }
 ```
 
-Node and browsers. No dependencies.
+Works in Node and in browsers and has no dependencies.
 
 ```bash
 npm install shared-object
@@ -62,7 +62,7 @@ One change in one thread, read in another, against `postMessage` there and back.
 
 ## How it works
 
-A `SharedArrayBuffer` is a block of bytes that several threads see at the same time. It holds numbers, not objects, so the value is stored as JSON:
+A `SharedArrayBuffer` is a block of bytes that several threads see at the same time. It can hold only numbers, so the value is stored as JSON text:
 
 | Bytes    | What is there                                        |
 | -------- | ---------------------------------------------------- |
@@ -88,9 +88,9 @@ When a value does not fit, the buffer grows with `buffer.grow()`.
 ## Limits
 
 - JSON only: a `Date` comes back as text; `undefined` and functions are dropped.
-- What `get()` returns is read-only.
+- Treat what `get()` returns as read-only.
 - A thread killed inside `set` or `update` keeps the lock forever.
-- Memory grows and never shrinks.
+- The memory only grows. A smaller value does not give it back.
 
 ## License
 

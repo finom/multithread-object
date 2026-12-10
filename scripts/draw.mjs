@@ -73,7 +73,7 @@ const card =
   `<title>shared-object: one JSON object shared between threads</title>` +
   `<rect width="1280" height="640" fill="${C.surface}"/>` +
   text(72, 150, 'shared-object', { size: 112, weight: 700, fill: C.mark, font: MONO }) +
-  text(78, 222, 'One JSON object shared between threads, without sending it.', { size: 39, fill: C.dim }) +
+  text(78, 222, 'One JSON object that every thread reads and changes.', { size: 42, fill: C.dim }) +
   shared(78, 296, { scale: 1.42, gap: 130, width: 330 }) +
   '</svg>\n';
 
