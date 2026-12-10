@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/finom/multithread-object/actions/workflows/ci.yml/badge.svg)](https://github.com/finom/multithread-object/actions/workflows/ci.yml) [![npm version](https://img.shields.io/npm/v/multithread-object.svg?color=brightgreen)](https://www.npmjs.com/package/multithread-object) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/finom/multithread-object/badge)](https://scorecard.dev/viewer/?uri=github.com/finom/multithread-object)
 
-An experimental library that lets every thread read and change one JSON object. The code gets significantly simpler, because threads stop sending the object back and forth.
+An experimental library that lets every thread read and change one JSON object: web workers in a browser, worker threads in Node. The code gets significantly simpler, because threads stop sending the object back and forth.
 
 For small objects it is as fast as `postMessage`. The time grows in a straight line with the size of the object, as it does with `postMessage`, about 1.5 times steeper.
 
@@ -25,7 +25,7 @@ shared.update((data) => {
 shared.get(); // { count: 1 }, typed as read-only State
 ```
 
-Works in Node and in browsers and has no dependencies.
+No dependencies.
 
 ```bash
 npm install multithread-object

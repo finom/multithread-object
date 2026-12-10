@@ -1,80 +1,89 @@
-// Draws images/one-object.svg, the README picture, and images/card.svg, the link card of the repository.
+// Draws images/one-object.svg, the README picture, images/speed.svg, the benchmark chart, and images/card.svg,
+// the link card of the repository. A paper look: cream ground, ink outlines, teal for this library.
 // node scripts/draw.mjs
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
-const C = { surface: '#12161d', panel: '#1a202a', line: '#3a4352', text: '#eef1f5', dim: '#9aa4b2', mark: '#338ced' };
+const C = {
+  surface: '#f4efe4',
+  panel: '#fffdf7',
+  line: '#d3cab6',
+  text: '#22201c',
+  dim: '#6b6558',
+  mark: '#0b7a75',
+};
+const OTHER = '#c8502b'; // postMessage: a colour of its own, as strong as ours
 const SANS = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif";
 const MONO = "ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace";
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const text = (x, y, s, { size = 16, fill = C.text, weight = 400, anchor = 'start', font = SANS } = {}) =>
   `<text x="${x}" y="${y}" font-family="${font}" font-size="${size}" font-weight="${weight}" fill="${fill}" text-anchor="${anchor}">${esc(s)}</text>`;
-const box = (x, y, w, h, { fill = C.panel, stroke = 'none', r = 14 } = {}) =>
-  `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}" stroke="${stroke}" stroke-width="2"/>`;
-const line = (x1, y1, x2, y2, stroke = C.line) =>
+const box = (x, y, w, h, { fill = C.panel, stroke = C.text, r = 8, dash = '' } = {}) =>
+  `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}" stroke="${stroke}" stroke-width="2"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`;
+const line = (x1, y1, x2, y2, stroke = C.text) =>
   `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${stroke}" stroke-width="2.5" stroke-linecap="round"/>`;
 
 const THREADS = ['main thread', 'worker 1', 'worker 2'];
 
-/** Three threads on the left, each tied to the one value on the right. */
-const shared = (x, y, { scale = 1, gap = 0, width = 250, value = '{ count: 3 }' } = {}) => {
-  const s = (n) => n * scale;
+/** Three threads, each tied to the one value. `s` scales everything. */
+const shared = (x, y, s = 1) => {
   let out = '';
-  const valueX = x + s(330 + gap);
-  const valueY = y + s(62);
+  const valueX = x + 250 * s;
+  const valueY = y + 62 * s;
   THREADS.forEach((name, i) => {
-    const top = y + i * s(74);
-    out += line(x + s(190), top + s(28), valueX, valueY + s(45), C.mark);
-    out += box(x, top, s(190), s(56));
-    out += text(x + s(95), top + s(35), name, { size: s(18), anchor: 'middle' });
+    const top = y + i * 74 * s;
+    out += line(x + 170 * s, top + 28 * s, valueX, valueY + 45 * s, C.mark);
+    out += box(x, top, 170 * s, 56 * s);
+    out += text(x + 85 * s, top + 34 * s, name, { size: 17 * s, anchor: 'middle' });
   });
-  out += box(valueX, valueY, s(width), s(90), { fill: C.surface, stroke: C.mark });
-  out += text(valueX + s(width / 2), valueY + s(54), value, {
-    size: s(width / 10.4),
+  out += box(valueX, valueY, 190 * s, 90 * s, { fill: C.mark, stroke: C.mark });
+  out += text(valueX + 95 * s, valueY + 52 * s, '{ count: 3 }', {
+    size: 19 * s,
     font: MONO,
     weight: 700,
+    fill: '#ffffff',
     anchor: 'middle',
   });
   return out;
 };
 
-/** The same threads, each with a copy of its own, and messages between them. */
+/** The same threads, each with a copy of its own. */
 const copies = (x, y) => {
   let out = '';
   const values = ['{ count: 1 }', '{ count: 2 }', '{ count: 1 }'];
   THREADS.forEach((name, i) => {
     const top = y + i * 74;
-    out += box(x, top, 190, 56);
-    out += text(x + 95, top + 35, name, { size: 18, anchor: 'middle' });
-    out += line(x + 190, top + 28, x + 230, top + 28);
-    out += box(x + 230, top, 190, 56, { fill: C.surface, stroke: C.line });
-    out += text(x + 325, top + 35, values[i], { size: 18, font: MONO, fill: C.dim, anchor: 'middle' });
+    out += line(x + 170, top + 28, x + 250, top + 28, OTHER);
+    out += box(x, top, 170, 56);
+    out += text(x + 85, top + 34, name, { size: 17, anchor: 'middle' });
+    out += box(x + 250, top, 190, 56, { stroke: OTHER, dash: '6 5' });
+    out += text(x + 345, top + 35, values[i], { size: 17, font: MONO, fill: OTHER, anchor: 'middle' });
   });
   return out;
 };
 
 const W = 1040;
-const H = 430;
+const H = 400;
 const picture =
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="With postMessage every thread has its own copy of the object. With multithread-object every thread reads and changes the same one.">` +
   `<title>With postMessage every thread has its own copy of the object. With multithread-object every thread reads and changes the same one.</title>` +
-  box(0, 0, W, H, { fill: C.surface, r: 20 }) +
-  text(40, 56, 'postMessage', { size: 24, weight: 700 }) +
-  text(40, 86, 'every thread has its own copy', { size: 16, fill: C.dim }) +
+  `<rect width="${W}" height="${H}" rx="20" fill="${C.surface}"/>` +
+  text(40, 60, 'postMessage', { size: 24, weight: 700, font: MONO, fill: OTHER }) +
+  text(40, 90, 'every thread has its own copy', { size: 16, fill: C.dim }) +
   copies(40, 140) +
-  line(W / 2 - 10, 40, W / 2 - 10, H - 40) +
-  text(W / 2 + 30, 56, 'multithread-object', { size: 24, weight: 700, fill: C.mark }) +
-  text(W / 2 + 30, 86, 'every thread reads and changes the same one', { size: 16, fill: C.dim }) +
-  shared(W / 2 + 30, 140, { scale: 0.8 }) +
+  `<line x1="${W / 2}" y1="40" x2="${W / 2}" y2="${H - 40}" stroke="${C.line}" stroke-width="2" stroke-dasharray="2 8" stroke-linecap="round"/>` +
+  text(W / 2 + 40, 60, 'multithread-object', { size: 24, weight: 700, font: MONO, fill: C.mark }) +
+  text(W / 2 + 40, 90, 'every thread reads and changes the same one', { size: 16, fill: C.dim }) +
+  shared(W / 2 + 40, 140) +
   '</svg>\n';
 
 const card =
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640" role="img" aria-label="multithread-object: one JSON object shared between threads">` +
-  `<title>multithread-object: one JSON object shared between threads</title>` +
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640" role="img" aria-label="multithread-object: one JSON object shared by all workers">` +
+  `<title>multithread-object: one JSON object shared by all workers</title>` +
   `<rect width="1280" height="640" fill="${C.surface}"/>` +
-  text(74, 150, 'multithread-object', { size: 98, weight: 700, fill: C.mark, font: MONO }) +
-  text(78, 222, 'One JSON object that every thread reads and changes.', { size: 42, fill: C.dim }) +
-  shared(78, 296, { scale: 1.42, gap: 130, width: 330 }) +
+  text(78, 150, 'multithread-object', { size: 98, weight: 700, fill: C.text, font: MONO }) +
+  text(82, 218, 'One JSON object shared by all workers, in a browser or in Node.', { size: 38, fill: C.dim }) +
+  shared(310, 282, 1.5) +
   '</svg>\n';
 
 // ---------- the speed chart, from bench/results.json ----------
@@ -105,8 +114,6 @@ const smooth = (points) => {
   return d;
 };
 
-const OTHER = '#e0913a'; // postMessage in the chart: a colour of its own, as strong as ours
-
 const kb = (bytes) => (bytes === 0 ? '0' : bytes >= 1_000_000 ? `${bytes / 1_000_000} MB` : `${bytes / 1000} KB`);
 
 /** One panel: time against JSON size, up to `maxBytes` and `maxMs`, for this library and for postMessage. */
@@ -117,7 +124,7 @@ const panel = (x, y, w, h, title, all, maxBytes, maxMs) => {
   let out = text(x, y - 22, title, { size: 17, weight: 700 });
   for (let i = 0; i <= 4; i += 1) {
     const tick = (maxMs / 4) * i;
-    out += `<line x1="${x}" y1="${py(tick * 1000)}" x2="${x + w}" y2="${py(tick * 1000)}" stroke="${C.line}" stroke-width="1" opacity="0.6"/>`;
+    out += `<line x1="${x}" y1="${py(tick * 1000)}" x2="${x + w}" y2="${py(tick * 1000)}" stroke="${C.line}" stroke-width="1"/>`;
     out += text(x - 10, py(tick * 1000) + 5, `${Number(tick.toPrecision(3))} ms`, {
       size: 13,
       fill: C.dim,
@@ -151,7 +158,7 @@ const chart = (() => {
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${CW} ${CH}" width="${CW}" height="${CH}" role="img" aria-label="Time for one change to reach another thread, by JSON size, in Node and in Chrome: multithread-object against one postMessage. Faster for small objects, slower for big ones.">` +
     `<title>Time for one change to reach another thread, by JSON size, in Node and in Chrome: multithread-object against one postMessage. Faster for small objects, slower for big ones.</title>` +
-    box(0, 0, CW, CH, { fill: C.surface, r: 20 }) +
+    `<rect width="${CW}" height="${CH}" rx="20" fill="${C.surface}"/>` +
     text(40, 56, 'How speed depends on size', { size: 24, weight: 700 }) +
     text(40, 86, `Time for one change to reach another thread, by size of the JSON. ${bench.cpu}.`, {
       size: 16,

@@ -1,7 +1,7 @@
 {
   "name": "multithread-object",
   "version": "0.0.0",
-  "description": "One JSON object that every thread reads and changes.",
+  "description": "One JSON object shared by all workers, in a browser or in Node.",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
