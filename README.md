@@ -62,28 +62,81 @@ One change in one thread, read in another, against `postMessage` there and back.
 
 ## How it works
 
-A `SharedArrayBuffer` is a block of bytes that several threads see at the same time. It can hold only numbers, so the value is stored as JSON text:
+The snippets are cut down to the idea. The real code is in [src/index.ts](src/index.ts).
 
-| Bytes    | What is there                                        |
-| -------- | ---------------------------------------------------- |
-| 0 to 3   | the lock: 0 free, 1 taken, 2 taken and someone waits |
-| 4 to 7   | the sequence number: odd while a write is going on   |
-| 8 to 11  | the length of the JSON                               |
-| 12 to 15 | a mark of this library                               |
-| 16 on    | the JSON as UTF-8                                    |
+### The buffer
 
-`Atomics` does two things with such memory. It changes one number in a single step that no other thread can get in the middle of: `Atomics.compareExchange(cells, 0, 0, 1)` means "if cell 0 holds 0, put 1 there", and of two threads that run it at once only one succeeds. And it lets a thread sleep (`Atomics.wait`) until another wakes it (`Atomics.notify`).
+A `SharedArrayBuffer` is a block of bytes that several threads see at the same time. It can hold only numbers, so the value is stored as JSON text after four numbers of bookkeeping:
 
-`update`:
+```ts
+const buffer = new SharedArrayBuffer(1024, { maxByteLength: 16 * 1024 * 1024 });
+const cells = new Int32Array(buffer, 0, 4); // lock, sequence, length, mark
+const bytes = new Uint8Array(buffer, 16); // the JSON as UTF-8
 
-1. Takes the lock with `Atomics.compareExchange`, or sleeps in `Atomics.wait` until it is free.
-2. Parses the JSON and runs your function on it.
-3. Makes the sequence number odd, writes the new JSON, makes the number even.
-4. Frees the lock and wakes one sleeping thread.
+const LOCK = 0;
+const SEQUENCE = 1;
+const LENGTH = 2;
+```
 
-`get` takes no lock. It reads the sequence number, copies the bytes and reads the number again. If the number was odd or changed, a write got in the way, and it copies again.
+### The lock
 
-When a value does not fit, the buffer grows with `buffer.grow()`.
+`Atomics.compareExchange` changes a number in a single step that no other thread can get in the middle of. Of two threads that run it at once, only one sees the 0. `Atomics.wait` puts a thread to sleep, and `Atomics.notify` wakes it.
+
+```ts
+function lock() {
+  // 0 -> 1 in one step; anything else means another thread has it
+  while (Atomics.compareExchange(cells, LOCK, 0, 1) !== 0) {
+    Atomics.wait(cells, LOCK, 1); // sleep while the cell holds 1
+  }
+}
+
+function unlock() {
+  Atomics.store(cells, LOCK, 0);
+  Atomics.notify(cells, LOCK, 1); // wake one sleeping thread
+}
+```
+
+### A write
+
+The sequence number is odd while the bytes are being written. When the value does not fit, the buffer grows first.
+
+```ts
+function write(value) {
+  const json = new TextEncoder().encode(JSON.stringify(value));
+  if (16 + json.length > buffer.byteLength) buffer.grow(16 + json.length);
+  Atomics.add(cells, SEQUENCE, 1); // odd: a write is going on
+  bytes.set(json);
+  Atomics.store(cells, LENGTH, json.length);
+  Atomics.add(cells, SEQUENCE, 1); // even: done
+}
+```
+
+### A read
+
+A read takes no lock. It copies the bytes and checks the sequence number before and after. If a write got in the way, it copies again.
+
+```ts
+function read() {
+  for (;;) {
+    const before = Atomics.load(cells, SEQUENCE);
+    const copy = bytes.slice(0, Atomics.load(cells, LENGTH));
+    const after = Atomics.load(cells, SEQUENCE);
+    if (before === after && before % 2 === 0) return JSON.parse(new TextDecoder().decode(copy));
+  }
+}
+```
+
+### An update
+
+```ts
+function update(change) {
+  lock();
+  const data = read();
+  change(data);
+  write(data);
+  unlock();
+}
+```
 
 ## Limits
 
