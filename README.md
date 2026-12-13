@@ -33,7 +33,7 @@ npm install multithread-object
 
 ## In Node
 
-Four workers add to one counter. They all change the same object, so nothing is sent between the threads.
+A worker changes the object, and the main thread reads it.
 
 ```js
 // main.js
@@ -42,12 +42,8 @@ import { createShared } from 'multithread-object';
 
 const shared = createShared({ count: 0 });
 
-const workers = [1, 2, 3, 4].map(
-  () => new Worker(new URL('./worker.js', import.meta.url), { workerData: shared.buffer })
-);
-await Promise.all(workers.map((worker) => new Promise((done) => worker.on('exit', done))));
-
-console.log(shared.get()); // { count: 4000 }
+const worker = new Worker(new URL('./worker.js', import.meta.url), { workerData: shared.buffer });
+worker.on('exit', () => console.log(shared.get())); // { count: 1 }
 ```
 
 ```js
@@ -57,16 +53,14 @@ import { attachShared } from 'multithread-object';
 
 const shared = attachShared(workerData);
 
-for (let i = 0; i < 1000; i += 1) {
-  shared.update((data) => {
-    data.count += 1;
-  });
-}
+shared.update((data) => {
+  data.count += 1;
+});
 ```
 
 ## In a browser
 
-The same with a web worker. The buffer goes to the worker in one message.
+The same with a web worker.
 
 ```js
 // page.js
@@ -74,14 +68,9 @@ import { createShared } from 'multithread-object';
 
 const shared = createShared({ count: 0 });
 
-// on the page itself, change the value with updateAsync
-await shared.updateAsync((data) => {
-  data.count += 1;
-});
-
 const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
 worker.postMessage(shared.buffer);
-worker.onmessage = () => console.log(shared.get()); // { count: 1001 }
+worker.onmessage = () => console.log(shared.get()); // { count: 1 }
 ```
 
 ```js
@@ -91,11 +80,9 @@ import { attachShared } from 'multithread-object';
 self.onmessage = (event) => {
   const shared = attachShared(event.data);
 
-  for (let i = 0; i < 1000; i += 1) {
-    shared.update((data) => {
-      data.count += 1;
-    });
-  }
+  shared.update((data) => {
+    data.count += 1;
+  });
   self.postMessage('done');
 };
 ```
