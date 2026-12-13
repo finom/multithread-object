@@ -18,7 +18,7 @@ const start = (message) => {
   };
   const said = (text) => new Promise((resolve) => (seen.has(text) ? resolve() : waiting.set(text, resolve)));
   worker.postMessage(message);
-  return { said, done: said('done').then(() => worker.terminate()) };
+  return { worker, said, done: said('done').then(() => worker.terminate()) };
 };
 
 const run = async () => {
@@ -87,7 +87,23 @@ const run = async () => {
   held.update((data) => ({ count: data.count + 1 }));
   check('update works on the main thread when nobody holds the lock', held.get().count === 9);
 
-  // 4. The same counting on an engine without Atomics.waitAsync.
+  // 4. A worker is terminated while it holds the lock: release frees it.
+  const stuck = createShared({ count: 1 });
+  const dead = start({ job: 'hold', buffer: stuck.buffer, gate: new SharedArrayBuffer(4), owner: 42 });
+  await dead.said('holding');
+  dead.worker.terminate();
+  let went = false;
+  const behind = stuck.updateAsync((data) => {
+    went = true;
+    return { count: data.count + 1 };
+  });
+  await sleep(60);
+  check('the lock of a terminated worker stays taken', went === false && stuck.get().count === 1);
+  check('release frees it', stuck.release(42) === true && stuck.release(42) === false);
+  await behind;
+  check('the waiting updateAsync goes through after release', stuck.get().count === 2, stuck.get().count);
+
+  // 5. The same counting on an engine without Atomics.waitAsync.
   const had = typeof Atomics.waitAsync === 'function';
   delete Atomics.waitAsync;
   const polled = createShared({ count: 0 });

@@ -31,26 +31,119 @@ No dependencies.
 npm install multithread-object
 ```
 
+## In Node
+
+Four workers add to one counter. No messages, no copies.
+
+```js
+// main.js
+import { Worker } from 'node:worker_threads';
+import { createShared } from 'multithread-object';
+
+const shared = createShared({ count: 0 });
+
+const workers = [1, 2, 3, 4].map(
+  () => new Worker(new URL('./worker.js', import.meta.url), { workerData: shared.buffer })
+);
+await Promise.all(workers.map((worker) => new Promise((done) => worker.on('exit', done))));
+
+console.log(shared.get()); // { count: 4000 }
+```
+
+```js
+// worker.js
+import { workerData } from 'node:worker_threads';
+import { attachShared } from 'multithread-object';
+
+const shared = attachShared(workerData);
+
+for (let i = 0; i < 1000; i += 1) {
+  shared.update((data) => {
+    data.count += 1;
+  });
+}
+```
+
+## In a browser
+
+The same with a web worker. The buffer goes to the worker in one message.
+
+```js
+// page.js
+import { createShared } from 'multithread-object';
+
+const shared = createShared({ count: 0 });
+
+// on the page itself, change the value with updateAsync
+await shared.updateAsync((data) => {
+  data.count += 1;
+});
+
+const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+worker.postMessage(shared.buffer);
+worker.onmessage = () => console.log(shared.get()); // { count: 1001 }
+```
+
+```js
+// worker.js
+import { attachShared } from 'multithread-object';
+
+self.onmessage = (event) => {
+  const shared = attachShared(event.data);
+
+  for (let i = 0; i < 1000; i += 1) {
+    shared.update((data) => {
+      data.count += 1;
+    });
+  }
+  self.postMessage('done');
+};
+```
+
+Two things a browser asks for:
+
+- The server must send these two headers, or the page gets no `SharedArrayBuffer`:
+
+  ```
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+  ```
+
+- A page may not wait for a lock, so on the page use `updateAsync()`. In workers use `update()`.
+
 ## API
 
-- `createShared<T>(value, { maxBytes })`: a JSON value in shared memory. `maxBytes` is its top size, 16 MiB by default.
-- `attachShared<T>(buffer)`: the same value in another thread.
+- `createShared<T>(value, { maxBytes, owner })`: a JSON value in shared memory. `maxBytes` is the most memory it may take, 16 MiB by default; the JSON itself may be up to half of that.
+- `attachShared<T>(buffer, { owner })`: the same value in another thread. `owner` is a number that names the thread, for `release`.
 - `get(): DeepReadonly<T>`: the current value, frozen. Takes no lock.
 - `set(value: T)`: replaces it.
 - `update(change: (data: T) => T | void)`: changes it while no other thread can. Change `data` in place or return a new value.
 - `updateAsync(change)`: the same without blocking the thread.
+- `release(owner): boolean`: frees the lock of a thread that was terminated inside a change.
+- `owner`: the number of this handle, given or taken by itself.
 - `version`: grows by one with every change.
 
-## In a browser
+## A terminated worker
 
-Workers need no headers, but `SharedArrayBuffer` does. A browser gives it only to a page whose server sends these two:
+`worker.terminate()` can stop a worker inside `update()`. It never gives the lock back, so every later change waits forever. Name each worker with a number and free its lock when it is gone:
 
+```ts
+// worker.ts
+import { threadId, workerData } from 'node:worker_threads';
+
+const shared = attachShared<State>(workerData, { owner: threadId });
 ```
-Cross-Origin-Opener-Policy: same-origin
-Cross-Origin-Embedder-Policy: require-corp
+
+```ts
+// main.ts
+const worker = new Worker(new URL('./worker.js', import.meta.url), { workerData: shared.buffer });
+const owner = worker.threadId; // it turns into -1 after the exit
+worker.on('exit', () => shared.release(owner));
 ```
 
-In workers use `update()`. On the page's main thread use `updateAsync()`: a browser forbids that thread to wait, so `update()` throws there when a worker holds the lock.
+A browser has no thread numbers and no exit event: pick the numbers yourself and call `release` after `worker.terminate()`.
+
+The value is never left half-written: a change the worker did not finish is dropped, and `get()` keeps answering the whole time. Call `release` only for a thread that is gone.
 
 ## Speed
 
@@ -64,16 +157,17 @@ A simplified version of [src/index.ts](src/index.ts).
 
 ### The buffer
 
-A `SharedArrayBuffer` is a block of bytes that several threads see at the same time. It can hold only numbers, so the value is stored as JSON text after four numbers of bookkeeping:
+A `SharedArrayBuffer` is a block of bytes that several threads see at the same time. It can hold only numbers, so the value is stored as JSON text after a few numbers of bookkeeping:
 
 ```ts
 const buffer = new SharedArrayBuffer(1024, { maxByteLength: 16 * 1024 * 1024 });
-const cells = new Int32Array(buffer, 0, 4); // lock, sequence, length, mark
+const cells = new Int32Array(buffer, 0, 4); // lock, sequence, length, start
 const bytes = new Uint8Array(buffer, 16); // the JSON as UTF-8
 
 const LOCK = 0;
 const SEQUENCE = 1;
 const LENGTH = 2;
+const START = 3;
 ```
 
 ### The lock
@@ -96,14 +190,18 @@ function unlock() {
 
 ### A write
 
-The sequence number is odd while the bytes are being written. When the value does not fit, the buffer grows first.
+A write does not touch the current text. It puts the new text beside it and then switches over; the sequence number is odd during the switch. A thread killed in the middle leaves the old value or the new one, never half of each. When the new text does not fit, the buffer grows first.
 
 ```ts
 function write(value: unknown) {
   const json = new TextEncoder().encode(JSON.stringify(value));
-  if (16 + json.length > buffer.byteLength) buffer.grow(16 + json.length);
-  Atomics.add(cells, SEQUENCE, 1); // odd: a write is going on
-  bytes.set(json);
+  const start = Atomics.load(cells, START);
+  // before the current text if there is room, else after it
+  const place = json.length <= start ? 0 : start + Atomics.load(cells, LENGTH);
+  if (16 + place + json.length > buffer.byteLength) buffer.grow(16 + place + json.length);
+  bytes.set(json, place);
+  Atomics.add(cells, SEQUENCE, 1); // odd: switching over
+  Atomics.store(cells, START, place);
   Atomics.store(cells, LENGTH, json.length);
   Atomics.add(cells, SEQUENCE, 1); // even: done
 }
@@ -117,7 +215,8 @@ A read takes no lock. It copies the bytes and checks the sequence number before 
 function read<T>(): T {
   for (;;) {
     const before = Atomics.load(cells, SEQUENCE);
-    const copy = bytes.slice(0, Atomics.load(cells, LENGTH));
+    const start = Atomics.load(cells, START);
+    const copy = bytes.slice(start, start + Atomics.load(cells, LENGTH));
     const after = Atomics.load(cells, SEQUENCE);
     if (before === after && before % 2 === 0) return JSON.parse(new TextDecoder().decode(copy));
   }
@@ -140,7 +239,8 @@ function update<T>(change: (data: T) => void) {
 
 - JSON only: a `Date` comes back as text; `undefined` and functions are dropped.
 - What `get()` returns is frozen. To change the value, use `set` or `update`.
-- A thread killed inside `set` or `update` keeps the lock forever.
+- A thread killed inside `set` or `update` keeps the lock until `release` is called for it.
+- The JSON may take up to half of `maxBytes`: a new value is written beside the old one.
 - The memory grows with the value and is not given back when the value gets smaller (a `SharedArrayBuffer` cannot shrink).
 
 ## License

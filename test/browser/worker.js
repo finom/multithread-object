@@ -1,7 +1,7 @@
 import { attachShared } from '/dist/index.js';
 
-self.onmessage = async ({ data: { job, buffer, rounds, gate } }) => {
-  const shared = attachShared(buffer);
+self.onmessage = async ({ data: { job, buffer, rounds, gate, owner } }) => {
+  const shared = attachShared(buffer, owner === undefined ? {} : { owner });
   if (job === 'count') {
     for (let i = 0; i < rounds; i += 1) {
       shared.update((data) => {
