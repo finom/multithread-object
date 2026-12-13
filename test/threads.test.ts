@@ -193,3 +193,78 @@ test('threads that mix update and updateAsync all finish', async () => {
   await Promise.all(workers);
   assert.equal(shared.get().count, 4 * 400 * 2);
 });
+
+/** Starts a named worker and resolves with it and its owner number once it says `word`. */
+const named = (workerData: Record<string, unknown>, word: string) =>
+  new Promise<{ worker: Worker; owner: number }>((resolve, reject) => {
+    const worker = new Worker(file, { workerData: { ...workerData, named: true } });
+    // threadId turns into -1 once the worker is gone, so it is taken now
+    const owner = worker.threadId;
+    worker.on('message', (message) => message === word && resolve({ worker, owner }));
+    worker.on('error', reject);
+  });
+
+for (const job of ['hold', 'holdAsync']) {
+  test(`a worker terminated inside ${job === 'hold' ? 'update' : 'updateAsync'} keeps the lock until release frees it`, async () => {
+    const shared = createShared({ count: 7 });
+    const { start, open } = gate();
+    open();
+    const { worker, owner } = await named({ job, buffer: shared.buffer, start }, 'holding');
+    let changed = false;
+    const waiting = shared.updateAsync((data) => {
+      changed = true;
+      data.count += 1;
+    });
+    await worker.terminate();
+    await sleep(60);
+    // the worker is gone and the lock is still its own
+    assert.equal(changed, false);
+    assert.deepEqual(shared.get(), { count: 7 });
+
+    assert.equal(shared.release(owner), true);
+    await waiting;
+    assert.deepEqual(shared.get(), { count: 8 });
+    assert.equal(shared.release(owner), false);
+    shared.update((data) => {
+      data.count += 1;
+    });
+    assert.deepEqual(shared.get(), { count: 9 });
+  });
+}
+
+test('release called from the exit handler unfreezes the threads that wait in update', async () => {
+  const shared = createShared({ count: 0, by: {} as Record<string, number> });
+  const { start, open } = gate();
+  open();
+  const { worker, owner } = await named({ job: 'hold', buffer: shared.buffer, start }, 'holding');
+  worker.on('exit', () => shared.release(owner));
+  // three workers block in update behind the one that holds the lock
+  const waiting = Array.from({ length: 3 }, (_, id) => run({ job: 'count', buffer: shared.buffer, id, rounds: 200 }));
+  await sleep(200);
+  assert.equal(shared.get().count, 0);
+  await worker.terminate();
+  await Promise.all(waiting);
+  assert.equal(shared.get().count, 600);
+});
+
+test('workers terminated at any moment of a write never leave a broken value or a stuck lock', async () => {
+  const shared = createShared({ writer: -1, size: 0, text: '' }, { maxBytes: 4 * 1024 * 1024 });
+  let freed = 0;
+  for (let round = 0; round < 40; round += 1) {
+    const { worker, owner } = await named({ job: 'growForever', buffer: shared.buffer, id: round }, 'writing');
+    await sleep(round % 7);
+    await worker.terminate();
+    // reads work before the lock is freed
+    const before = shared.get();
+    assert.equal([...before.text].length, before.size);
+    if (shared.release(owner)) freed += 1;
+    const after = shared.get();
+    assert.equal([...after.text].length, after.size);
+    shared.update((data) => {
+      data.writer = -2;
+    });
+    assert.equal(shared.get().writer, -2);
+  }
+  // most kills land inside a write, since the worker does nothing else
+  assert.ok(freed > 0, `freed ${freed} of 40`);
+});

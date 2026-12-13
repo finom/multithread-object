@@ -1,9 +1,10 @@
 // One worker for all the thread tests: it does the job named in workerData and reports back.
-import { parentPort, workerData } from 'node:worker_threads';
+import { parentPort, threadId, workerData } from 'node:worker_threads';
 import { attachShared } from '../../dist/index.js';
 
 const { job, buffer, id, rounds, start } = workerData;
-const shared = attachShared(buffer);
+// A worker the test will terminate names itself, so the test can free its lock.
+const shared = attachShared(buffer, workerData.named ? { owner: threadId } : {});
 // Start together with the other workers, so they really collide.
 if (start) Atomics.wait(new Int32Array(start), 0, 0);
 
@@ -81,6 +82,19 @@ if (job === 'count') {
   shared.update(() => {
     parentPort.postMessage('holding');
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, workerData.ms);
+  });
+} else if (job === 'growForever') {
+  // Writes without end, to be terminated at some moment.
+  parentPort.postMessage('writing');
+  for (let i = 0; ; i += 1) {
+    const size = (997 * (i + 1)) % 30000;
+    shared.set({ writer: id, size, text: String.fromCodePoint(0x1f9ab).repeat(size) });
+  }
+} else if (job === 'holdAsync') {
+  // Takes the lock in updateAsync and never lets go.
+  await shared.updateAsync(async () => {
+    parentPort.postMessage('holding');
+    await new Promise(() => setTimeout(() => undefined, 2 ** 30));
   });
 } else if (job === 'hold') {
   // Takes the lock and keeps it until told to let go.
