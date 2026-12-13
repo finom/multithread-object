@@ -119,6 +119,8 @@ worker.on('exit', () => shared.release(owner));
 
 A browser has no thread numbers and no exit event: pick the numbers yourself and call `release` after `worker.terminate()`.
 
+`release` returns `false` when that owner does not hold the lock. It also does when the worker attached without `owner`, and then nothing is freed, so check the result.
+
 The value is never left half-written: a change the worker did not finish is dropped, and `get()` keeps answering the whole time. Call `release` only for a thread that is gone.
 
 ## Speed
