@@ -33,7 +33,7 @@ npm install multithread-object
 
 ## In Node
 
-Four workers add to one counter. No messages, no copies.
+Four workers add to one counter. They all change the same object, so nothing is sent between the threads.
 
 ```js
 // main.js
@@ -190,7 +190,7 @@ function unlock() {
 
 ### A write
 
-A write does not touch the current text. It puts the new text beside it and then switches over; the sequence number is odd during the switch. A thread killed in the middle leaves the old value or the new one, never half of each. When the new text does not fit, the buffer grows first.
+A write does not touch the current text. It puts the new text beside it and then switches over; the sequence number is odd during the switch. A thread killed in the middle leaves either the whole old value or the whole new one. When the new text does not fit, the buffer grows first.
 
 ```ts
 function write(value: unknown) {
