@@ -33,7 +33,7 @@ npm install multithread-object
 
 ## In Node
 
-A worker changes the object, and the main thread reads it.
+The buffer goes to the worker as `workerData`.
 
 ```js
 // main.js
@@ -41,9 +41,7 @@ import { Worker } from 'node:worker_threads';
 import { createShared } from 'multithread-object';
 
 const shared = createShared({ count: 0 });
-
-const worker = new Worker(new URL('./worker.js', import.meta.url), { workerData: shared.buffer });
-worker.on('exit', () => console.log(shared.get())); // { count: 1 }
+new Worker(new URL('./worker.js', import.meta.url), { workerData: shared.buffer });
 ```
 
 ```js
@@ -52,25 +50,19 @@ import { workerData } from 'node:worker_threads';
 import { attachShared } from 'multithread-object';
 
 const shared = attachShared(workerData);
-
-shared.update((data) => {
-  data.count += 1;
-});
 ```
 
 ## In a browser
 
-The same with a web worker.
+The buffer goes to the worker in a message.
 
 ```js
 // page.js
 import { createShared } from 'multithread-object';
 
 const shared = createShared({ count: 0 });
-
 const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
 worker.postMessage(shared.buffer);
-worker.onmessage = () => console.log(shared.get()); // { count: 1 }
 ```
 
 ```js
@@ -79,13 +71,10 @@ import { attachShared } from 'multithread-object';
 
 self.onmessage = (event) => {
   const shared = attachShared(event.data);
-
-  shared.update((data) => {
-    data.count += 1;
-  });
-  self.postMessage('done');
 };
 ```
+
+From here both sides call `shared.get()` and `shared.update()`.
 
 Two things a browser asks for:
 
